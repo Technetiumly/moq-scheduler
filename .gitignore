@@ -1,0 +1,16 @@
+# Build artifacts / external binaries
+testbed/bin/*
+!testbed/bin/README.md
+
+# Runtime data / test media
+testbed/data/*
+!testbed/data/.gitkeep
+testbed/media/*
+!testbed/media/README.md
+
+# Build and cache
+build/
+.venv/
+__pycache__/
+*.pyc
+*.log

@@ -1,0 +1,8 @@
+name,rate,delay,jitter,loss,gem_p,gem_r,gem_1h,gem_1k
+clean,10mbit,20ms,2ms,0,0,0,0,0
+loss5,10mbit,50ms,10ms,0,5,25,70,0.1
+loss10,10mbit,80ms,20ms,0,10,30,70,0.1
+loss20,5mbit,120ms,30ms,0,20,40,60,0.1
+loss30,2mbit,200ms,50ms,0,30,50,50,0.1
+bw2,2mbit,100ms,20ms,0,10,30,70,0.1
+bw5,5mbit,80ms,15ms,0,10,30,70,0.1

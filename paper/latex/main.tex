@@ -1,0 +1,250 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{url}
+\usepackage{cite}
+
+\title{MoQ-Scheduler: Keyframe-Aware Object Scheduling for Media over QUIC under Lossy Networks}
+
+\author{\IEEEauthorblockN{Author Name}
+\IEEEauthorblockA{Affiliation\\ City, Country\\ email@example.com}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Media over QUIC (MoQ) carries video objects over reliable QUIC streams. Under lossy or rate-limited links, keyframes and P/B frames queued on the same connection suffer from head-of-line blocking and tail-latency spikes. This paper studies object-level scheduling on a C++ MoQ stack (Quicr/libquicr, MoQ draft-18, picoquic) without re-encoding the video (only inserting non-decoded timestamp SEI in object payloads): the publisher assigns different MoQ Subgroups and per-object TTLs to keyframes and P/B frames, so that the sender time queue expires and drops stale P/B objects instead of letting them block keyframes. We implement a prototype with timestamp-embedded SEI objects for per-object latency measurement and a freeze-aware timeline PSNR/SSIM methodology, and evaluate policy variants in direct publisher-to-subscriber mode with a user-space UDP shaper under 10\% loss (loss10), 20\% loss (loss20), and a 1 Mbps rate limit (bw1) with $n=20$ repetitions on a 192-core server. With keyframe + \texttt{pb-ttl=2000}, loss10 mean p50 latency drops from 1018.9 ms to 627.5 ms ($-38\%$) and p95 from 3950.4 ms to 1943.2 ms ($-51\%$); bw1 improves p50 by $-54\%$ and p95 by $-57\%$; loss20 improves p50/p95 by $-50\%/-57\%$. Ablation shows the overall latency gain mainly comes from TTL-expiry dropping: splitting subgroups/priorities alone yields no benefit. A TTL sweep traces a latency-quality tradeoff: in the sweep batch \texttt{pb-ttl} $\in [2000, 2500]$ ms gives 1.0 to 1.3 dB PSNR\_t loss, while a second $n=20$ batch with ttl2000 shows 3.0 dB loss; this interval is therefore an empirical tradeoff rather than a strict 2 dB guarantee. We further integrate the LAPS relay and observe that although it preserves \texttt{subgroup\_id}, it does not propagate publisher per-object TTL/priority to the relay-to-subscriber hop, which largely cancels the latency benefit in relay mode (small-sample trend, $n=8/5$).
+\end{abstract}
+
+\begin{IEEEkeywords}
+Media over QUIC, QUIC, head-of-line blocking, object scheduling, TTL, video transport
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+MoQ (Media over QUIC) tries to balance low latency and scalable distribution. Built on QUIC~\cite{rfc9000}, it expresses media through a hierarchical object model (Track $\rightarrow$ Group $\rightarrow$ Subgroup $\rightarrow$ Object) and allows intermediate nodes to selectively forward or drop objects. However, current open-source implementations (e.g., moq-rs and Quicr/libquicr) still use FIFO or static scheduling at the object level: once objects of the same video frame sequence enter one reliable QUIC stream, a packet loss or rate limit forces all subsequent objects to wait for retransmission, causing head-of-line (HOL) blocking. Retransmitting stale data further amplifies latency and stutters.
+
+Our first-stage experiments on the Rust prototype (\texttt{moq-dev/moq} 0.22.0 with \texttt{netem} and \texttt{moq-shaper}) falsified an initial hypothesis: under reliable QUIC, keyframes remain about 59/60 reachable and the default relay does not actively drop groups; the real bottleneck is the 0.8 to 1 s latency spike caused by retransmission and in-stream HOL blocking. Relay-side bandwidth truncation or deadline-based dropping brought little benefit because sender buffers absorb losses and the serve loop lacks backpressure. This motivated a shift to object-level TTL and stream separation above the transport layer.
+
+This paper contributes four parts. First, we build a keyframe-aware object scheduling prototype on C++ libquicr (MoQ draft-18, picoquic): keyframes use a dedicated low-numbered subgroup, while P/B objects are assigned a short per-object TTL so the sender time queue drops stale objects instead of letting them block keyframes. Second, we establish a reproducible evaluation methodology: per-object end-to-end latency via SEI timestamps and freeze-aware timeline PSNR/SSIM, separating object latency from playback freezing; all experiments use $n=20$ repetitions (340 additional runs) on a 192-core server with 16-way parallelism. Third, we provide complete evidence: main comparison, TTL sweep (Pareto), ablation showing TTL is the main lever, and loss20 sensitivity. Fourth, we report two important negative findings: in the current libquicr, per-object \texttt{priority} does not enter transport scheduling (handler-level priority is used instead), and the LAPS relay does not propagate per-object TTL/priority to the relay-to-subscriber hop, so relay-mode gains are much smaller than direct-mode gains.
+
+\section{Background and Related Work}
+
+\subsection{MoQ Object Model}
+The MoQ Transport draft~\cite{moq} defines Track, Group, Subgroup, and Object. A Group usually corresponds to a GOP; a Subgroup is an independently ordered object stream inside a Group and can map to a separate QUIC stream; an Object carries \texttt{group\_id}, \texttt{subgroup\_id}, \texttt{object\_id}, priority and TTL. Subgroup separation allows different frame classes to be carried and recovered on independent QUIC streams, mitigating cross-class HOL blocking.
+
+\subsection{QUIC Reliability and HOL Blocking}
+QUIC~\cite{rfc9000} removes TCP-level cross-connection HOL blocking, but ordering within a single QUIC stream is still strict. For objects in the same Subgroup, the loss of one object blocks delivery of all following objects. For P/B frames, waiting for retransmission is often useless because the corresponding display time has passed, yet queueing and retransmission keep consuming bandwidth.
+
+\subsection{Implementations and Mechanisms}
+Quicr/libquicr~\cite{libquicr} is a C++20 MoQ implementation supporting \texttt{subgroup\_id}, \texttt{priority}, \texttt{ttl} and \texttt{track\_mode} in \texttt{ObjectHeaders}, including TTL-expiry dropping in the publisher time queue. Quicr/laps~\cite{laps} is a libquicr-based MoQ relay with publish/subscribe forwarding and relay peering; for each subscriber it creates an outgoing publish handler parameterized by subscribe attributes (priority, delivery timeout) and relay \texttt{object\_ttl}. picoquic~\cite{picoquic} is the underlying QUIC implementation. Congestion control and buffer management have been extensively studied (e.g., BBR~\cite{bbr}); we focus on application-layer scheduling levers inside the MoQ object model that require neither encoder nor congestion-control changes.
+
+\section{System Design}
+
+\subsection{Prototype Architecture}
+The publisher reads Annex-B H.264, classifies I frames versus P/B frames, and publishes objects at 30 fps. The subscriber subscribes and writes received frames in decode order (\texttt{group\_id}, \texttt{object\_id}). To measure end-to-end latency, the publisher inserts an SEI containing a send timestamp into each object payload (without affecting decoding); the subscriber parses it and computes $\text{latency} = t^{\text{recv}} - t^{\text{send}}$. Network impairments are injected by a user-space UDP shaper on the subscriber side.
+
+\subsection{Scheduling Policies}
+Let $\mathcal{I}$ and $\mathcal{P}$ denote keyframe and P/B objects. Table~\ref{tab:policy} lists the configured fields.
+
+\begin{table}[t]
+\centering
+\caption{Scheduling policy configurations}
+\label{tab:policy}
+\setlength{\tabcolsep}{3pt}
+\scriptsize
+\begin{tabular}{lccc}
+\toprule
+Mode & I: sub/prio/TTL & P/B: sub/prio/TTL & Notes\\
+\midrule
+\texttt{fifo} & 0/127/5000 & 0/127/5000 & baseline\\
+\texttt{prio} & 0/0/5000 & 1/127/5000 & subgroup+prio\\
+\texttt{ttl} & 0/127/5000 & 0/127/500 & TTL only\\
+\texttt{keyframe} & 0/0/5000 & 1/127/500 & + EndSubgroup\\
+\texttt{keyframe}+\texttt{pb-ttl=2000} & 0/0/5000 & 1/127/2000 & recommended\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\texttt{EndSubgroup} explicitly terminates the keyframe subgroup so that its stream does not linger; \texttt{subgroup=1} puts P/B objects on an independent QUIC stream. TTL acts on the sender time queue: an object waiting longer than its TTL is dropped and never retransmitted.
+
+The intuition is that latency is determined by queue depth. If P/B objects get a short TTL, stale objects are dropped while waiting in the sender queue (like tail drop but applied only to objects that no longer have decoding value), clamping queue depth to roughly $\text{rate}\times\text{TTL}$. Keyframes have a longer TTL and a separate stream. Extremely short TTLs (e.g., 500 ms) push latency very low but over-drop P/B objects and hurt quality, producing a $(TTL, QoE)$ Pareto relation.
+
+\subsection{Metrics}
+\textbf{Object latency} is $l_i = t^{\text{recv}}_i - t^{\text{send}}_i$ from SEI timestamps; we report p50/p95 over all objects and over subgroup-0 (keyframe) objects. \textbf{Effective fps} is $\text{eff\_fps} = 30 \cdot n_{\text{recv}} / T_{\text{timeline}}$. For \textbf{freeze-aware PSNR/SSIM (PSNR\_t / SSIM\_t)}, the 600-frame source (640$\times$360@30fps) is matched by content to received frames (160$\times$90 gray nearest neighbor) to reconstruct a display timeline; a slot without a new frame holds the previous frame (freeze). We average per-slot PSNR/SSIM between displayed and source frames, and report the fraction of frozen slots as \texttt{freeze}.
+
+\section{Experimental Setup}
+\textbf{Implementation:} libquicr (C++20) + picoquic in direct publisher-to-subscriber mode, with the user-space \texttt{moq-shaper} on the subscriber side. \textbf{Scenarios:} \texttt{loss10} (10\% loss, 40 ms delay, 10 ms jitter, 2\% reorder), \texttt{loss20} (20\% loss, 60 ms delay, 15 ms jitter, 3\% reorder), \texttt{bw1} (1 Mbps rate limit, 1\% loss, 50 ms delay, 10 ms jitter). \textbf{Video:} 640$\times$360 H.264~\cite{h264} at 30 fps, 15 s per run ($\approx$450 published frames). \textbf{Repetitions:} $n=20$ per (profile, mode) on a 192-core / 125 GB server with 16-way parallel lanes (each lane has a private UDP port pair and run directory); earlier $n=8$ results serve as replication controls.
+
+\section{Results and Analysis}
+
+\subsection{Main Comparison ($n=20$, 15 s)}
+
+\begin{table}[t]
+\centering
+\caption{Main results ($n=20$, DUR=15\,s). n/a indicates not applicable (fifo has a single subgroup).}
+\label{tab:main}
+\setlength{\tabcolsep}{2.5pt}
+\scriptsize
+\begin{tabular}{llrrrrrrr}
+\toprule
+Profile & Mode & Obj & p50 & p95 & KF p50/p95 & fps & Freeze & PSNR\_t\\
+\midrule
+loss10 & fifo & 328.1 & 1018.9 & 3950.4 & n/a & 23.68 & 0.211 & 82.59\\
+loss10 & kf-2000 & 320.5 & 627.5 & 1943.2 & 476.0/630.6 & 22.58 & 0.247 & 79.62\\
+loss20 & fifo & 97.1 & 2136.2 & 5275.3 & n/a & 7.86 & 0.738 & 40.75\\
+loss20 & kf-2000 & 104.2 & 1067.7 & 2293.5 & 1440.4/2050.8 & 7.90 & 0.737 & 40.93\\
+bw1 & fifo & 199.5 & 2281.2 & 5039.6 & n/a & 15.15 & 0.495 & 60.01\\
+bw1 & kf-2000 & 200.1 & 1044.3 & 2173.9 & 741.0/845.2 & 14.18 & 0.527 & 57.55\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:main} and Fig.~\ref{fig:cdf} show three main observations: (1) mean latency drops clearly in all profiles: loss10 p50 $-38\%$/p95 $-51\%$, loss20 $-50\%/-57\%$, bw1 $-54\%/-57\%$; received-object counts are close to fifo, with batch-dependent direction (main batch loss20: 104.2 vs 97.1; sensitivity batch: 98.3 vs 101.7); (2) keyframe latency is far below the overall tail: loss10 keyframe p95 is 630.6 ms versus 3950.4 ms for all fifo objects, although this comparison mixes TTL dropping and Subgroup isolation so the isolated contribution of the latter cannot be quantified; (3) quality overhead is scenario- and batch-dependent: loss10 PSNR\_t $-2.97$ dB (std 3.9; another $n=20$ sweep batch gives $-1.32$ dB), bw1 $-2.46$ dB, loss20 $+0.18$ dB in the main batch but $-1.66$ dB in the sensitivity batch. Fig.~\ref{fig:quality} shows eff\_fps and PSNR\_t.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{../figures/fig_latency_cdf.pdf}
+\caption{Object latency CDF under loss10, loss20, and bw1 ($n=20$ aggregated). Dotted line marks p95.}
+\label{fig:cdf}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.9\textwidth]{../figures/fig_quality.pdf}
+\caption{Effective fps and freeze-aware PSNR for the $n=20$ main comparison.}
+\label{fig:quality}
+\end{figure*}
+
+\subsection{TTL Sweep on loss10 ($n=20$)}
+
+\begin{table}[t]
+\centering
+\caption{TTL sweep on loss10 ($n=20$).}
+\label{tab:sweep}
+\setlength{\tabcolsep}{2.5pt}
+\scriptsize
+\begin{tabular}{lrrrrrr}
+\toprule
+Mode & Obj & p50 & p95 & KF p50/p95 & Freeze & PSNR\_t\\
+\midrule
+fifo & 326.4 & 1156.3 & 4078.7 & n/a & 0.220 & 81.84\\
+ttl=1000 & 320.1 & 505.5 & 1041.6 & 376.1/516.2 & 0.257 & 78.87\\
+ttl=1500 & 321.8 & 582.1 & 1492.5 & 417.7/586.2 & 0.249 & 79.50\\
+ttl=2000 & 326.6 & 656.6 & 1945.9 & 463.5/631.0 & 0.236 & 80.52\\
+ttl=2500 & 327.7 & 690.0 & 2348.6 & 489.9/657.6 & 0.232 & 80.84\\
+ttl=3000 & 328.1 & 753.5 & 2727.1 & 516.0/706.0 & 0.230 & 80.99\\
+ttl=5000 & 323.6 & 877.1 & 4082.0 & 540.6/868.3 & 0.214 & 82.26\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Relative to fifo (PSNR\_t 81.84), the PSNR changes are $-3.0$, $-2.3$, $-1.3$, $-1.0$, $-0.9$, $+0.4$ dB for ttl 1000, 1500, 2000, 2500, 3000, 5000. Shorter TTL yields lower latency but more quality loss, forming a clear Pareto tradeoff (Fig.~\ref{fig:pareto}). In the sweep batch, \texttt{pb-ttl} $\in [2000,2500]$ ms gives 1.0 to 1.3 dB PSNR\_t loss (ttl2500 still reduces p95 by $42\%$); however, a second $n=20$ batch with ttl2000 shows 3.0 dB loss and within-batch std reaches 3.5 to 4.5 dB. This interval is therefore an empirical tradeoff rather than a strict guarantee under the 2 dB budget.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{../figures/fig_ttl_pareto.pdf}
+\caption{Latency-quality Pareto of the loss10 TTL sweep ($n=20$). Dashed line: 2 dB budget vs fifo.}
+\label{fig:pareto}
+\end{figure}
+
+\subsection{Ablation on loss10 ($n=20$)}
+
+\begin{table}[t]
+\centering
+\caption{Ablation on loss10 ($n=20$).}
+\label{tab:ablation}
+\setlength{\tabcolsep}{2.5pt}
+\scriptsize
+\begin{tabular}{lrrrrr}
+\toprule
+Mode & Obj & p50 & p95 & Freeze & PSNR\_t\\
+\midrule
+fifo & 332.8 & 987.4 & 3769.2 & 0.208 & 82.78\\
+prio & 325.9 & 880.4 & 3982.2 & 0.219 & 81.91\\
+ttl (500 ms) & 308.9 & 377.6 & 598.0 & 0.287 & 76.48\\
+keyframe (500 ms) & 313.6 & 342.0 & 599.3 & 0.277 & 77.27\\
+keyframe (2000 ms) & 327.6 & 651.0 & 1957.2 & 0.233 & 80.74\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:ablation} shows that splitting subgroups/priorities alone (\texttt{prio}) does not improve overall p95 (mean 3982.2 ms vs 3769.2 ms for fifo; the difference is within batch standard deviation), whereas TTL only drops p95 to 598.0 ms, almost identical to the keyframe combination (599.3 ms). The overall latency gain thus comes mainly from TTL-expiry dropping, and no independent contribution of Subgroup isolation is observed on overall latency; since fifo cannot separate keyframe latency by frame type, the isolated effect of isolation on keyframes themselves is not quantifiable here. Inspecting libquicr shows that the send path's \texttt{Enqueue} uses the handler-level \texttt{GetPublishObjectPriority()} rather than the per-object header priority, so object-level priority never enters transport scheduling in the current implementation. Fig.~\ref{fig:ablation} visualizes the ablation.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.9\textwidth]{../figures/fig_ablation.pdf}
+\caption{Ablation on loss10: (a) p50/p95 latency and (b) PSNR\_t.}
+\label{fig:ablation}
+\end{figure*}
+
+\subsection{Sensitivity on loss20 ($n=20$)}
+
+\begin{table}[t]
+\centering
+\caption{Sensitivity on loss20 ($n=20$).}
+\label{tab:sens}
+\setlength{\tabcolsep}{2.5pt}
+\scriptsize
+\begin{tabular}{lrrrrr}
+\toprule
+Mode & Obj & p50 & p95 & Freeze & PSNR\_t\\
+\midrule
+fifo & 101.7 & 2154.2 & 5243.3 & 0.728 & 41.54\\
+ttl=1000 & 93.0 & 816.7 & 1639.1 & 0.773 & 38.15\\
+ttl=2000 & 98.3 & 1127.1 & 2322.3 & 0.750 & 39.88\\
+ttl=3000 & 97.5 & 1448.6 & 3342.1 & 0.738 & 40.76\\
+prio64+ttl=1000 & 93.5 & 820.1 & 1388.2 & 0.771 & 38.28\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Under loss20 (Table~\ref{tab:sens}), ttl=2000 remains the balanced choice: object count close to fifo (98.3 vs 101.7), p50 $-48\%$, p95 $-56\%$, PSNR\_t $-1.66$ dB. ttl=1000 gives lower latency but starves P/B (PSNR $-3.39$ dB, eff\_fps 6.85).
+
+\subsection{LAPS Relay Mode: Negative Result}
+
+\begin{table}[t]
+\centering
+\caption{LAPS relay mode results ($n=8$ for loss10, $n=5$ for loss20; early batch).}
+\label{tab:relay}
+\setlength{\tabcolsep}{2pt}
+\scriptsize
+\begin{tabular}{llrrrr}
+\toprule
+Profile & Mode & Obj & p50 & p95 & KF p50/p95\\
+\midrule
+loss10 & fifo & 316.2 & 1085.0 & 4219.9 & n/a\\
+loss10 & kf-2000 & 313.6 & 973.8 & 4065.6 & 546.2/950.6\\
+loss20 & fifo & 95.6 & 1916.4 & 5288.5 & n/a\\
+loss20 & kf-2000 & 99.4 & 1712.6 & 5238.4 & 2828.8/3905.1\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+We also ran the publisher in client mode against the LAPS relay with the shaper on the relay-to-subscriber side (Table~\ref{tab:relay}, Fig.~\ref{fig:relay}). Given the small sample sizes ($n=8$ for loss10, $n=5$ for loss20), this should be read as a trend-level negative result. The relay forwards correctly and end-to-end \texttt{subgroup\_id} is preserved (keyframe subgroup 0, P/B subgroup 1), so keyframe latency is low. However, overall p50/p95 only improve by $-10\%/-4\%$ on loss10 and are essentially unchanged on loss20, far less than in direct mode. The reason is that LAPS's \texttt{SubscribeTrackHandler::AddSubscriber} creates an outgoing \texttt{PublishTrackHandler} per subscriber whose default TTL is the subscribe parameter or \texttt{kDefaultObjectTtl = 5000 ms}, inheriting neither the publisher's per-object \texttt{pb-ttl} nor its priority. Since per-object TTL is the main lever in direct mode, the relay loses it. Lowering the relay TTL via \texttt{-t/--object\_ttl} crashes with ``TTL is greater than max duration'' because \texttt{time\_queue\_max\_duration} $= 2\times\texttt{object\_ttl}$ becomes smaller than the 5000 ms default TTL. This motivates an improvement for MoQ relays: propagate or map per-object TTL/priority across hops.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{../figures/fig_relay.pdf}
+\caption{LAPS relay mode: fifo vs keyframe(ttl2000) latency.}
+\label{fig:relay}
+\end{figure*}
+
+\section{Discussion and Limitations}
+
+\textbf{Priority is not effective}: libquicr's send path uses handler-level priority, so per-object \texttt{priority} had no independent gain in our ablation. Patching \texttt{Enqueue} to honor \texttt{ObjectHeaders.priority} is future work to establish the upper bound of pure priority scheduling.
+
+\textbf{Measurement variance}: PSNR\_t is sensitive to freeze fraction; the per-batch std of PSNR\_t reaches 2.4 to 4.5 dB, and the loss10 ttl2000 vs fifo gap ranges from $-1.3$ dB (sweep batch) to $-3.0$ dB (final batch). Conclusions should rely on Pareto regions and repeated statistics rather than a single threshold.
+
+\textbf{Experimental scope}: we use one 640$\times$360 sequence and a user-space UDP shaper instead of kernel tc netem, and provide no comparison with HLS/WebRTC; 1080p/multi-bitrate and real-network scenarios are left to future work.
+
+\textbf{Relay and datagram}: per-object TTL/priority do not traverse the LAPS relay; \texttt{TrackMode::kDatagram} (QUIC datagrams~\cite{rfc9221}) with picoquic has \texttt{max\_datagram\_frame\_size = 1280} and libquicr implements no fragmentation, so 17 KB keyframe objects cannot go directly over datagrams.
+
+\section{Conclusion and Future Work}
+We proposed and implemented a keyframe-aware object scheduling scheme for the sender side of MoQ: Subgroup separation plus per-object TTL expiry for P/B frames. Experiments on libquicr/picoquic in direct mode with $n=20$ per setting show clear mean tail-latency reductions under weak networks (loss10 p95 $-51\%$, loss20 $-57\%$, bw1 $-57\%$), with a tunable latency-quality tradeoff; ablation indicates TTL expiry is the main lever. We do not claim a complete adaptive relay-node scheduler: our LAPS experiment shows that object-level TTL/priority propagation across relays remains unsolved. We also report that object-level priority is currently ineffective in libquicr and that relay hops do not inherit per-object TTL/priority. Future work: (1) make libquicr honor object-level priority in transport queues; (2) propagate or map TTL/priority across MoQ relays (LAPS); (3) replace fixed TTL with adaptive thresholds driven by QUIC congestion feedback; (4) evaluate larger resolutions, real networks, multi-subscriber scenarios, and HLS/WebRTC baselines.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

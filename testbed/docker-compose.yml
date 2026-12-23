@@ -1,0 +1,63 @@
+name: moq-testbed
+
+# Three-node testbed: pub (FFmpeg publisher) -> relay (moq-relay) -> sub1/sub2 (subscribers)
+# netem is applied only on pub's egress (eth0) to emulate a weak UAV uplink.
+# relay / sub reserve NET_ADMIN so tc filters can also be added on the downlink later.
+
+x-moq: &moq
+  image: moq-testbed:latest
+  restart: unless-stopped
+  volumes:
+    - ./bin:/opt/moq/bin:ro
+    - ./media:/media:ro
+    - ./data:/data
+
+services:
+  pub:
+    <<: *moq
+    build: .
+    container_name: moq-pub
+    cap_add:
+      - NET_ADMIN
+    networks:
+      moqnet:
+        ipv4_address: 172.28.0.10
+
+  relay:
+    <<: *moq
+    container_name: moq-relay
+    cap_add:
+      - NET_ADMIN
+    networks:
+      moqnet:
+        ipv4_address: 172.28.0.20
+
+  sub1:
+    <<: *moq
+    container_name: moq-sub1
+    networks:
+      moqnet:
+        ipv4_address: 172.28.0.31
+
+  sub2:
+    <<: *moq
+    container_name: moq-sub2
+    networks:
+      moqnet:
+        ipv4_address: 172.28.0.32
+
+  # Userspace UDP impairment proxy (moq-shaper from moq-dev/moq):
+  # pub connects to shaper:4444, shaper forwards to relay:4443, applying packet loss/delay/bandwidth/reordering in both directions.
+  shaper:
+    <<: *moq
+    container_name: moq-shaper
+    networks:
+      moqnet:
+        ipv4_address: 172.28.0.15
+
+networks:
+  moqnet:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
