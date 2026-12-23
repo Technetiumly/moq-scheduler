@@ -1,0 +1,11 @@
+profile,mode,rep,objects,bytes,p50_ms,p95_ms,kf_p50_ms,kf_p95_ms,pub_frames,sub_rc,dir
+loss10,ttl1000,1,143,2769313,644.07,1178.76,661.67,1368.21,0,0,/home/lvhaoyin/kf-exp/seq_redkayak_4M_ttl1k/loss10_ttl1000_r1
+loss10,ttl1000,2,130,2553275,642.59,1234.9,553.36,1846.48,0,0,/home/lvhaoyin/kf-exp/seq_redkayak_4M_ttl1k/loss10_ttl1000_r2
+loss10,ttl1000,5,129,2594918,663.58,1097.26,701.19,1284.46,0,0,/home/lvhaoyin/kf-exp/seq_redkayak_4M_ttl1k/loss10_ttl1000_r5
+loss10,ttl1000,6,141,2742021,684.96,1093.44,571.65,1022.68,0,0,/home/lvhaoyin/kf-exp/seq_redkayak_4M_ttl1k/loss10_ttl1000_r6
+loss10,ttl1000,3,141,2753262,654.64,1173.81,594.12,1638.97,0,0,/home/lvhaoyin/kf-exp/seq_redkayak_4M_ttl1k/loss10_ttl1000_r3
+loss10,ttl1000,4,133,2630151,637.99,1154.73,561.53,1337.57,0,0,/home/lvhaoyin/kf-exp/seq_redkayak_4M_ttl1k/loss10_ttl1000_r4
+loss10,ttl1000,9,124,2516546,686.23,1336.99,686.23,2177.64,0,0,/home/lvhaoyin/kf-exp/seq_redkayak_4M_ttl1k/loss10_ttl1000_r9
+loss10,ttl1000,8,128,2549235,690.82,1114.45,684.8,1272.82,0,0,/home/lvhaoyin/kf-exp/seq_redkayak_4M_ttl1k/loss10_ttl1000_r8
+loss10,ttl1000,7,137,2697441,637.61,1116.13,533.26,1238.51,0,0,/home/lvhaoyin/kf-exp/seq_redkayak_4M_ttl1k/loss10_ttl1000_r7
+loss10,ttl1000,10,137,2695363,657.96,1118.48,639.71,1202.93,0,0,/home/lvhaoyin/kf-exp/seq_redkayak_4M_ttl1k/loss10_ttl1000_r10

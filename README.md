@@ -35,11 +35,12 @@ Additional evaluations in `testbed/results/`:
 - **Adaptive TTL** (`--adaptive-ttl`, QUIC RTT and in-transit/cwnd feedback): loss10 p50/p95
   562.9/1390.1 ms, loss20 987.7/2004.0 ms, PSNR_t 79.21/39.72.
 - **1080p real-sequence multi-bitrate** (NTIA/ITS Aspen 2/4/8 Mbps and RedKayak 4 Mbps, n=10):
-  p50 reductions 47-63% and p95 reductions 17-57% across loss10/bw2; most PSNR_t changes are
-  -5.68 to +0.79 dB, while Aspen 2 Mbps loss10 drops from 93.71 to 56.02 dB (freeze
-  0.068 -> 0.503). A follow-up TTL sweep on Aspen 2 Mbps loss10 shows `ttl1000` is stable and
-  lowest-latency (269.7/955.0 ms, 84.95 dB), `ttl5000` preserves quality (392.8/3427.3 ms,
-  91.16 dB), and intermediate TTLs/`adaptive` are bimodal due to congestion-collapse runs.
+  with the stable `ttl1000` configuration, p50 drops 52-77% and p95 drops 33-77% across
+  loss10/bw2; PSNR_t changes are -9.94 to -1.27 dB with small variance and no bimodal
+  collapse (ttl2000 on Aspen 2 Mbps loss10 gives only 60.48 +- 26.99 dB at freeze 0.452).
+  The TTL sweep confirms `ttl1000` is stable and lowest-latency (269.7/955.0 ms, 84.95 dB),
+  `ttl5000` preserves quality (392.8/3427.3 ms, 91.16 dB), while intermediate TTLs/`adaptive`
+  are bimodal due to congestion-collapse runs.
 - **Multi-subscriber heterogeneous links** (loss10+bw1 and loss10+loss20, n=10): both receivers
   improve simultaneously with no starvation.
 - **Kernel tc netem validation and HLS/WebRTC comparison** (`testbed/e2e/`, n=10, DUR=12 s):

@@ -19,8 +19,9 @@ this repository. This directory keeps only summary CSVs for the paper and reprod
 | `summary_relay_patched_n50.csv` | LAPS relay patched, n=50 replication: loss10 / loss20 x `fifo` / `keyframe`, DUR=15 |
 | `summary_uniform_baseline_n20.csv` | Direct mode, n=20: loss10 / loss20 x `fifo` / `keyframe2000` / `uniform2000` (all-object TTL=2000 ms) |
 | `summary_adaptive_ttl_n20.csv` | Direct mode, n=20: loss10 / loss20 x `fifo` / `keyframe2000` / `adaptive` (`--adaptive-ttl`) |
-| `summary_seq_aspen_2M.csv` / `_4M.csv` / `_8M.csv` | 1080p real NTIA/ITS Aspen at 2/4/8 Mbps, loss10 / bw2 x `fifo` / `keyframe`, n=10, DUR=15 |
-| `summary_seq_redkayak_4M.csv` | 1080p real NTIA/ITS RedKayak 4 Mbps, loss10 x `fifo` / `keyframe`, n=10, DUR=15 |
+| `summary_seq_aspen_2M_ttl1k.csv` / `_4M_ttl1k.csv` / `_8M_ttl1k.csv` | 1080p real NTIA/ITS Aspen at 2/4/8 Mbps, loss10 / bw2 x `ttl1000` (main real-1080p config), n=10, DUR=15 |
+| `summary_seq_redkayak_4M_ttl1k.csv` | 1080p real NTIA/ITS RedKayak 4 Mbps, loss10 x `ttl1000`, n=10, DUR=15 |
+| `summary_seq_aspen_2M.csv` / `_4M.csv` / `_8M.csv`, `summary_seq_redkayak_4M.csv` | Same real sequences with `keyframe(ttl2000)` comparison batch (bimodal on Aspen 2M loss10) |
 | `summary_seq_aspen_2M_ttl.csv` | 1080p Aspen 2 Mbps loss10 TTL sweep: `fifo`, `ttl1000..5000`, `adaptive`, n=10, DUR=15 |
 | `summary_seq_testsrc2_*.csv`, `summary_seq_mandelbrot_4M.csv` | Archived synthetic 1080p sequences (replaced by Aspen/RedKayak) |
 | `summary_multisub_loss10_bw1.csv` / `summary_multisub_loss10_loss20.csv` | Multi-subscriber mixed links (two subscribers per publisher), n=10, DUR=15 |

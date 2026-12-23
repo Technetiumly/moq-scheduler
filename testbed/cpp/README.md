@@ -164,30 +164,30 @@ PSNR_t 41.07, 104.5 objects.
 Real 1080p sequences from the NTIA/ITS HDTV set (Aspen and RedKayak; 1920x1080, 30 fps,
 570 frames/19 s; raw 4:2:2 YUV converted to yuv420p and encoded with libx264 CBR at GOP=30,
 no B-frames, `aud=1`; see `testbed/media/DERF_NTIA_HDTV_Readme.txt` for the research-use
-terms). Values are fifo -> keyframe(ttl2000):
+terms). Values below are fifo -> keyframe(ttl1000), the stable real-1080p configuration:
 
 | Sequence | Profile | p50 (ms) | p95 (ms) | PSNR_t (dB) |
 | --- | --- | --- | --- | --- |
-| Aspen 2M | loss10 | 614.0 -> 285.9 | 3892.1 -> 1852.5 | 93.71 -> 56.02 |
-| Aspen 2M | bw2 | 761.1 -> 404.1 | 2205.7 -> 1836.3 | 97.19 -> 95.40 |
-| Aspen 4M | loss10 | 2132.5 -> 817.1 | 4941.3 -> 2234.8 | 54.70 -> 50.59 |
-| Aspen 4M | bw2 | 2368.0 -> 945.3 | 5044.6 -> 2201.6 | 62.33 -> 56.65 |
-| Aspen 8M | loss10 | 3768.2 -> 1669.0 | 5784.4 -> 4613.0 | 29.88 -> 28.62 |
-| Aspen 8M | bw2 | 3622.9 -> 1589.3 | 5671.1 -> 3319.0 | 33.59 -> 32.85 |
-| RedKayak 4M | loss10 | 2733.7 -> 1024.2 | 5117.4 -> 2184.3 | 46.23 -> 47.02 |
+| Aspen 2M | loss10 | 614.0 -> 292.5 | 3892.1 -> 972.1 | 93.71 -> 83.77 |
+| Aspen 2M | bw2 | 761.1 -> 272.2 | 2205.7 -> 1013.9 | 97.19 -> 94.42 |
+| Aspen 4M | loss10 | 2132.5 -> 564.9 | 4941.3 -> 1255.0 | 54.70 -> 49.20 |
+| Aspen 4M | bw2 | 2368.0 -> 634.0 | 5044.6 -> 1190.6 | 62.33 -> 55.77 |
+| Aspen 8M | loss10 | 3768.2 -> 1019.8 | 5784.4 -> 3885.3 | 29.88 -> 28.61 |
+| Aspen 8M | bw2 | 3622.9 -> 846.2 | 5671.1 -> 2359.4 | 33.59 -> 31.89 |
+| RedKayak 4M | loss10 | 2733.7 -> 660.0 | 5117.4 -> 1161.9 | 46.23 -> 44.19 |
 
-Keyframe scheduling reduces p50 by 47-63% and p95 by 17-57%. PSNR_t changes range from
--5.68 dB (Aspen 4M bw2) to +0.79 dB (RedKayak 4M loss10); the Aspen 2M loss10 pair drops
-from 93.71 to 56.02 dB with freeze fraction rising from 0.068 to 0.503, i.e., real
-high-motion content under combined low bitrate and loss pays a larger quality/smoothness
-cost.
+Keyframe(ttl1000) reduces p50 by 52-77% and p95 by 33-77%; PSNR_t changes range from
+-9.94 dB (Aspen 2M loss10) to -1.27 dB (other pairs -1.27 to -6.56 dB), with small variance
+(PSNR_t sd 0.42-3.62 dB) and no bimodal collapse. Ttl2000 is less stable on real 1080p:
+Aspen 2M loss10 gives only 60.48 +- 26.99 dB at freeze 0.452 +- 0.306. The ttl2000 real
+batch remains in `summary_seq_{aspen,redkayak}_*.csv` for comparison.
 
-A follow-up TTL sweep on Aspen 2M loss10 (`summary_seq_aspen_2M_ttl.csv`, n=10) shows that
-`ttl1000` is stable and lowest-latency (269.7/955.0 ms, PSNR_t 84.95 +- 3.90 dB, freeze
-0.177 +- 0.050), `ttl5000` preserves quality (392.8/3427.3 ms, 91.16 +- 3.57 dB, freeze
-0.103 +- 0.046), while `ttl1500`--`ttl3000` and `adaptive` are bimodal (some runs 82--90 dB,
-others 25--44 dB with freeze 0.64--0.85). Deployment should pick TTL by bitrate/content
-and add drop-fraction caps or more stable queue feedback.
+A TTL sweep on Aspen 2M loss10 (`summary_seq_aspen_2M_ttl.csv`, n=10) shows `ttl1000` is
+stable and lowest-latency (269.7/955.0 ms, PSNR_t 84.95 +- 3.90 dB, freeze 0.177 +- 0.050),
+`ttl5000` preserves quality (392.8/3427.3 ms, 91.16 +- 3.57 dB, freeze 0.103 +- 0.046),
+while `ttl1500`--`ttl3000` and `adaptive` are bimodal (some runs 82--90 dB, others 25--44 dB
+with freeze 0.64--0.85). Deployment should pick TTL by bitrate/content and add
+drop-fraction caps or more stable queue feedback.
 
 ## Multi-subscriber heterogeneous links (n=10, DUR=15 s)
 
