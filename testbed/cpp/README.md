@@ -14,6 +14,7 @@ frame-aware object scheduling under lossy/rate-limited networks.
 - `run_relay_test.sh` / `compare_relay.sh`: LAPS relay mode (publisher -> relay -> [shaper] -> subscriber)
 - `server_matrix.py`: parallel direct-mode runner for multi-core hosts (private port pair and run dir per lane)
 - `server_relay_matrix.py`: parallel relay-mode runner (private relay/shaper/peer ports per lane)
+- `server_multisub_matrix.py`: parallel multi-subscriber runner (one publisher + K subscribers with independent shapers)
 - `patches/`: libquicr/LAPS patches for object-priority/TTL propagation in relay mode
 - `CMakeLists.txt`
 
@@ -135,6 +136,56 @@ Quality for these runs: loss10 fifo PSNR_t 84.83 / keyframe 86.20, loss20 fifo 5
 keyframe 41.05 (P/B starvation), bw1 fifo 60.16 / keyframe 59.57. These older results motivated
 the tuned `pb-ttl=2000` configuration used in the n=20 experiments.
 
+## Adaptive TTL and uniform-TTL baseline (direct mode)
+
+`kf_publisher --adaptive-ttl` samples QUIC connection metrics every 500 ms
+(`srtt_us`, `tx_in_transit_bytes`/`tx_cwin_bytes`) through
+`Session::Callbacks::MetricsSampled` and computes an EWMA pressure; P/B TTL is
+`clamp(3200 - 2200*pressure - RTT penalties, 1000, 3000) ms` while keyframes stay 5000 ms.
+A uniform-TTL baseline sets TTL=2000 ms for all objects (`ttl` mode with
+`--i-ttl 2000 --pb-ttl 2000`).
+
+| Profile | Mode | Objects | p50 (ms) | p95 (ms) | Keyframe p95 (ms) | PSNR_t |
+| --- | --- | --- | --- | --- | --- | --- |
+| loss10 | fifo | 328.4 | 958.9 | 3797.1 | n/a | 82.17 |
+| loss10 | keyframe(ttl2000) | 318.8 | 700.3 | 1949.9 | 632.7 | 79.11 |
+| loss10 | adaptive | 320.3 | 562.9 | 1390.1 | 571.0 | 79.21 |
+| loss20 | fifo | 99.3 | 2157.3 | 5185.8 | n/a | 41.17 |
+| loss20 | keyframe(ttl2000) | 99.2 | 1113.8 | 2314.9 | 2153.2 | 40.00 |
+| loss20 | adaptive | 100.1 | 987.7 | 2004.0 | 1765.6 | 39.72 |
+
+Separate uniform-TTL batch (n=20): loss10 uniform p50/p95 806.8/1977.2 ms, PSNR_t 79.98,
+keyframe p95 1977.2 ms vs keyframe-aware 667.7/1938.3 ms, PSNR_t 79.71, keyframe p95 629.5 ms;
+loss20 uniform 1336.0/2243.4 ms, PSNR_t 38.58, 92.8 objects vs keyframe-aware 1074.2/2367.5 ms,
+PSNR_t 41.07, 104.5 objects.
+
+## 1080p multi-sequence / multi-bitrate (n=10, DUR=15 s)
+
+Synthetic 1080p H.264 sequences (libx264, GOP=30, no B-frames, 600 frames) generated with
+ffmpeg (`aud=1` required by the frame parser). Values are fifo -> keyframe(ttl2000):
+
+| Sequence | Profile | p50 (ms) | p95 (ms) | PSNR_t (dB) |
+| --- | --- | --- | --- | --- |
+| testsrc2 2M | loss10 | 1280.9 -> 807.7 | 4211.0 -> 2006.8 | 82.97 -> 78.53 |
+| testsrc2 2M | bw2 | 1134.8 -> 868.4 | 2838.3 -> 2009.5 | 91.92 -> 92.90 |
+| testsrc2 4M | loss10 | 2352.5 -> 1040.2 | 5007.3 -> 2109.8 | 52.15 -> 50.68 |
+| testsrc2 4M | bw2 | 2551.9 -> 1112.6 | 5014.1 -> 2164.7 | 57.73 -> 55.38 |
+| testsrc2 8M | loss10 | 2736.0 -> 1404.0 | 5692.2 -> 2554.2 | 37.17 -> 36.34 |
+| testsrc2 8M | bw2 | 2899.0 -> 1175.4 | 5542.7 -> 2379.7 | 39.38 -> 39.27 |
+| mandelbrot 4M | loss10 | 2888.9 -> 1192.0 | 5119.3 -> 2165.4 | 47.37 -> 46.76 |
+
+p50 reductions are 24-59% and p95 reductions 29-58%; PSNR_t changes range from -4.44 dB
+(testsrc2 2M loss10) to +0.98 dB (testsrc2 2M bw2).
+
+## Multi-subscriber heterogeneous links (n=10, DUR=15 s)
+
+`server_multisub_matrix.py` runs one publisher and two subscribers with independent shapers
+and private ports per lane. With loss10+bw1, keyframe scheduling reduces loss10
+1078.1/4059.3 -> 710.6/1957.2 ms and bw1 2259.3/5034.2 -> 1050.3/2168.6 ms (PSNR_t -3.36/-1.33 dB).
+With loss10+loss20, reductions are 889.8/4006.9 -> 695.3/1969.5 ms and
+2064.1/5113.5 -> 1071.5/2284.6 ms (PSNR_t -1.28/-1.65 dB). Both subscribers benefit
+simultaneously.
+
 ## LAPS relay mode
 
 `kf_publisher --relay moqt://127.0.0.1:33435` connects to a `Quicr/laps` relay; the shaper is
@@ -173,7 +224,9 @@ the relay default (`LAPS_RELAY_TTL_POLICY=0`) for a fair baseline.
 
 With propagation, relay mode recovers direct-mode gains: loss10 p50 -39% / p95 -53%, loss20
 p50 -48% / p95 -57%, with PSNR_t changes of -1.14 dB and -1.07 dB respectively and object
-counts close to fifo.
+counts close to fifo. An n=50 replication (`summary_relay_patched_n50.csv`, PSNR in
+`psnr_summary_extra.csv`) gives loss10 1005.4/3912.5 -> 648.5/1861.4 ms (PSNR_t 81.51 -> 80.02)
+and loss20 2077.5/4886.1 -> 1014.9/2090.5 ms (PSNR_t 39.53 -> 39.65).
 
 Note: this mapping is experimental because MoQ draft-18 does not carry a per-object TTL field
 on the wire; a standards-track solution would carry or explicitly map TTL/priority across hops.

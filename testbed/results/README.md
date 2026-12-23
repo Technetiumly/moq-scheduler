@@ -16,6 +16,13 @@ this repository. This directory keeps only summary CSVs for the paper and reprod
 | `summary_relay_patched_n20.csv` | LAPS relay mode with object-priority/TTL propagation patches (`LAPS_RELAY_TTL_POLICY=1` for keyframe): loss10 / loss20 x `fifo` / `keyframe`, n=20 each, DUR=15 |
 | `psnr_summary.csv` | Freeze-aware PSNR/SSIM group summary (mean and std) for the three server batches |
 | `psnr_summary_relay_patched.csv` | Freeze-aware PSNR/SSIM group summary for the patched relay n=20 batch |
+| `summary_relay_patched_n50.csv` | LAPS relay patched, n=50 replication: loss10 / loss20 x `fifo` / `keyframe`, DUR=15 |
+| `summary_uniform_baseline_n20.csv` | Direct mode, n=20: loss10 / loss20 x `fifo` / `keyframe2000` / `uniform2000` (all-object TTL=2000 ms) |
+| `summary_adaptive_ttl_n20.csv` | Direct mode, n=20: loss10 / loss20 x `fifo` / `keyframe2000` / `adaptive` (`--adaptive-ttl`) |
+| `summary_seq_testsrc2_2M.csv` / `_4M.csv` / `_8M.csv` | 1080p testsrc2 at 2/4/8 Mbps, loss10 / bw2 x `fifo` / `keyframe`, n=10, DUR=15 |
+| `summary_seq_mandelbrot_4M.csv` | 1080p mandelbrot 4 Mbps, loss10 x `fifo` / `keyframe`, n=10, DUR=15 |
+| `summary_multisub_loss10_bw1.csv` / `summary_multisub_loss10_loss20.csv` | Multi-subscriber mixed links (two subscribers per publisher), n=10, DUR=15 |
+| `psnr_summary_extra.csv` | Freeze-aware PSNR/SSIM summaries for the extra batches above (including multi-subscriber) |
 
 ## Columns (`summary_*.csv`)
 
@@ -30,3 +37,5 @@ this repository. This directory keeps only summary CSVs for the paper and reprod
 - Direct mode: `testbed/cpp/run_cpp_test.sh`, `compare_loss10.sh`
 - Parallel direct mode: `testbed/cpp/server_matrix.py`
 - LAPS relay: `testbed/cpp/run_relay_test.sh`, `compare_relay.sh`; parallel server runner: `testbed/cpp/server_relay_matrix.py`
+- Multi-subscriber: `testbed/cpp/server_multisub_matrix.py`
+- PSNR/SSIM: `testbed/analysis/psnr_align.py` / `psnr_dirs.py` (for 1080p set `PSNR_WIDTH=1920 PSNR_HEIGHT=1080` and the sequence `PSNR_SRC_RAW`; SSIM is evaluated on a ~360p strided scale)

@@ -17,7 +17,8 @@ import sys
 
 import numpy as np
 
-W, H = 640, 360
+W = int(os.environ.get("PSNR_WIDTH", "640"))
+H = int(os.environ.get("PSNR_HEIGHT", "360"))
 IMG = "moq-testbed:latest"
 LOCAL = os.environ.get("PSNR_LOCAL_FFMPEG") == "1"
 
@@ -110,14 +111,16 @@ def main():
         print(json.dumps({"n_recv": 0, "n_src": n_src}))
         return
 
-    # 160x90 grayscale for matching
-    S = src[:, ::4, ::4].reshape(n_src, -1).astype(np.float32)
-    R = recv[:, ::4, ::4].reshape(n_recv, -1).astype(np.float32)
+    # ~160x90 grayscale for matching (adaptive downsample so 1080p is not 9x slower)
+    step = max(1, H // 90)
+    S = src[:, ::step, ::step].reshape(n_src, -1).astype(np.float32)
+    R = recv[:, ::step, ::step].reshape(n_recv, -1).astype(np.float32)
     s2 = (S * S).sum(axis=1)[None, :]
     r2 = (R * R).sum(axis=1)[:, None]
     dist = r2 + s2 - 2.0 * (R @ S.T)
     match = dist.argmin(axis=1)
 
+    ssim_step = max(1, H // 360)
     psnrs = []
     ssims = []
     for i, j in enumerate(match):
@@ -125,7 +128,7 @@ def main():
         b = src[j].astype(np.float32)
         mse = float(((a - b) ** 2).mean())
         psnrs.append(99.0 if mse == 0 else float(10.0 * np.log10(255.0 ** 2 / mse)))
-        ssims.append(ssim(a, b))
+        ssims.append(ssim(a[::ssim_step, ::ssim_step], b[::ssim_step, ::ssim_step]))
 
     # Timeline (freeze-aware): missing source slots hold the last received frame.
     u = [int(match[0])]
@@ -143,7 +146,7 @@ def main():
             b = src[cur].astype(np.float32)
             mse = float(((a - b) ** 2).mean())
             p = 99.0 if mse == 0 else float(10.0 * np.log10(255.0 ** 2 / mse))
-            cache[key] = (p, ssim(a, b))
+            cache[key] = (p, ssim(a[::ssim_step, ::ssim_step], b[::ssim_step, ::ssim_step]))
         return cache[key]
 
     timeline_psnr = []

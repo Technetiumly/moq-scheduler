@@ -26,7 +26,18 @@ latency-quality tradeoff (`pb-ttl` around 2000-2500 ms); PSNR loss varies across
 hop does not inherit per-object TTL/priority by default, which largely cancels the relay-mode
 benefit. The patches in `testbed/cpp/patches/` add experimental priority/TTL propagation
 (`LAPS_RELAY_TTL_POLICY=1`); with them, relay mode recovers direct-mode gains at n=20
-(loss10 p50 -39% / p95 -53%, loss20 p50 -48% / p95 -57%, PSNR_t -1.14/-1.07 dB).
+(loss10 p50 -39% / p95 -53%, loss20 p50 -48% / p95 -57%, PSNR_t -1.14/-1.07 dB); an n=50
+replication is consistent (loss10 p95 -52%, loss20 p95 -57%).
+
+Additional evaluations in `testbed/results/`:
+- **Uniform-TTL baseline** (all objects TTL=2000 ms): reduces latency but drops keyframes
+  (loss10 keyframe p95 1977 ms vs 630 ms for keyframe-aware) and is worse in loss20 quality/objects.
+- **Adaptive TTL** (`--adaptive-ttl`, QUIC RTT and in-transit/cwnd feedback): loss10 p50/p95
+  562.9/1390.1 ms, loss20 987.7/2004.0 ms, PSNR_t 79.21/39.72.
+- **1080p multi-sequence/multi-bitrate** (testsrc2 2/4/8 Mbps and mandelbrot 4 Mbps, n=10):
+  p50 reductions 24-59% and p95 reductions 29-58% across loss10/bw2.
+- **Multi-subscriber heterogeneous links** (loss10+bw1 and loss10+loss20, n=10): both receivers
+  improve simultaneously with no starvation.
 
 ## Repository layout
 
@@ -101,8 +112,9 @@ object-priority/TTL propagation scheme across a LAPS relay), not a complete adap
 scheduler. Known limitations: stock libquicr uses handler-level priority instead of per-object
 priority in its send path and stock LAPS does not propagate per-object TTL/priority; the relay
 TTL mapping is an experimental priority-based policy because MoQ draft-18 carries no per-object
-TTL on the wire; evaluation uses a single 640x360 H.264 sequence and user-space shaping; no
-HLS/WebRTC comparison yet; PSNR budget is not guaranteed across batches.
+TTL on the wire; evaluation uses a user-space UDP shaper and synthetic 1080p sequences instead
+of real-network deployment; no HLS/WebRTC comparison yet; PSNR budget is not guaranteed across
+batches.
 
 ## License
 

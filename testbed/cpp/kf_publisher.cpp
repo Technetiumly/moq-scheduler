@@ -12,8 +12,10 @@
 
 #include "kf_common.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <csignal>
 #include <cstdint>
 #include <fstream>
@@ -54,6 +56,7 @@ struct Options
     long i_ttl = -1;
     long pb_ttl = -1;
     long pb_sub = -1;
+    bool adaptive_ttl = false;
 };
 
 Options
@@ -95,6 +98,8 @@ parse_args(int argc, char** argv)
             o.pb_ttl = std::stol(next());
         else if (a == "--pb-sub")
             o.pb_sub = std::stol(next());
+        else if (a == "--adaptive-ttl")
+            o.adaptive_ttl = true;
     }
     return o;
 }
@@ -106,6 +111,10 @@ struct PublisherState
     uint8_t publisher_priority = 127;
     uint8_t object_priority = 127;
     uint32_t default_ttl = 5000;
+    std::atomic<double> pressure_ewma{0.5};
+    std::atomic<double> srtt_ms{0.0};
+    std::atomic<double> tx_rate_mbps{0.0};
+    std::atomic<uint64_t> tx_lost_pkts{0};
 };
 
 class ServerCallbacks : public Session::Callbacks
@@ -139,6 +148,23 @@ class ServerCallbacks : public Session::Callbacks
         std::cerr << "[pub] subscriber bound" << std::endl;
         SubscribeResponse resp;
         return resp;
+    }
+
+    void MetricsSampled(const std::shared_ptr<Session>&,
+                        const ConnectionMetrics& metrics) override
+    {
+        const auto& q = metrics.quic;
+        double pressure = 0.0;
+        if (q.tx_cwin_bytes.avg > 0) {
+            pressure = static_cast<double>(q.tx_in_transit_bytes.avg) /
+                       static_cast<double>(q.tx_cwin_bytes.avg);
+        }
+        pressure = std::clamp(pressure, 0.0, 1.0);
+        const double prev = st_->pressure_ewma.load();
+        st_->pressure_ewma.store(prev * 0.7 + pressure * 0.3);
+        st_->srtt_ms.store(static_cast<double>(q.srtt_us.avg) / 1000.0);
+        st_->tx_rate_mbps.store(static_cast<double>(q.tx_rate_bps.avg) / 1e6);
+        st_->tx_lost_pkts.store(q.tx_lost_pkts);
     }
 
   private:
@@ -179,6 +205,7 @@ main(int argc, char** argv)
             ccfg.transport_config.tls_key_filename = "";
             ccfg.transport_config.tls_root_trust_filename = "";  // empty disables verification
             ccfg.transport_config.time_queue_max_duration = 10000;
+            ccfg.transport_config.metrics_sample_ms = 500;
             auto weak = mgr.AddTransport(ccfg, std::make_shared<ServerCallbacks>(st));
             auto session = weak.lock();
             if (!session) {
@@ -216,6 +243,7 @@ main(int argc, char** argv)
             cfg.transport_config.tls_cert_filename = opt.cert;
             cfg.transport_config.tls_key_filename = opt.key;
             cfg.transport_config.time_queue_max_duration = 10000;
+            cfg.transport_config.metrics_sample_ms = 500;
             mgr.AddTransport(cfg, std::make_shared<ServerCallbacks>(st));
             std::cerr << "[pub] listening port=" << opt.port << " mode=" << opt.mode << " track=" << opt.ns
                       << "/" << opt.name << std::endl;
@@ -316,7 +344,17 @@ main(int argc, char** argv)
                 subgroup = i_sub;
             } else {
                 priority = pb_prio;
-                ttl = pb_ttl;
+                if (opt.adaptive_ttl) {
+                    const double pressure = st->pressure_ewma.load();
+                    const double srtt = st->srtt_ms.load();
+                    double dyn = 3200.0 - 2200.0 * pressure;
+                    if (srtt > 300.0) dyn -= 600.0;
+                    if (srtt > 600.0) dyn -= 600.0;
+                    dyn = std::clamp(dyn, 1000.0, 3000.0);
+                    ttl = static_cast<uint32_t>(std::lround(dyn));
+                } else {
+                    ttl = pb_ttl;
+                }
                 subgroup = pb_sub;
             }
 
