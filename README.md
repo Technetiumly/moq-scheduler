@@ -38,6 +38,12 @@ Additional evaluations in `testbed/results/`:
   p50 reductions 24-59% and p95 reductions 29-58% across loss10/bw2.
 - **Multi-subscriber heterogeneous links** (loss10+bw1 and loss10+loss20, n=10): both receivers
   improve simultaneously with no starvation.
+- **Kernel tc netem validation and HLS/WebRTC comparison** (`testbed/e2e/`, n=10, DUR=12 s):
+  on a Linux veth/netns stack, keyframe scheduling reproduces the gains at loss20 (direct
+  p50/p95 -55%/-58%, relay -40%/-57%) and bw1 (-55%/-57%, relay -55%/-56%); loss10 has lower
+  absolute latency and a smaller gain. Under the same netem, LL-HLS has 5.8-12.4 s p50 latency;
+  WebRTC handles isolated loss well (109/163 ms p50) but degrades at 1 Mbps (4017/6923 ms p50/p95);
+  keyframe-aware MoQ has the lowest bw1 latency (about 907/2129 ms) while trading freeze/PSNR_t.
 
 ## Repository layout
 
@@ -47,6 +53,7 @@ paper/
   figures/      Generated PDF/PNG figures
 testbed/
   cpp/          C++ prototype (kf_publisher / kf_subscriber), test scripts, server_matrix.py
+  e2e/          Kernel tc netem lanes, LL-HLS / WebRTC baselines, SEI publisher and analysis
   analysis/     Freeze-aware PSNR/SSIM, figure generation, latency scripts
   scripts/      Legacy Rust testbed / shaper / netem scripts
   results/      Summary CSVs used by the paper
@@ -112,9 +119,11 @@ object-priority/TTL propagation scheme across a LAPS relay), not a complete adap
 scheduler. Known limitations: stock libquicr uses handler-level priority instead of per-object
 priority in its send path and stock LAPS does not propagate per-object TTL/priority; the relay
 TTL mapping is an experimental priority-based policy because MoQ draft-18 carries no per-object
-TTL on the wire; evaluation uses a user-space UDP shaper and synthetic 1080p sequences instead
-of real-network deployment; no HLS/WebRTC comparison yet; PSNR budget is not guaranteed across
-batches.
+TTL on the wire; evaluation includes user-space UDP shaping, Linux kernel tc netem validation,
+and LL-HLS/WebRTC baselines, but public-network QUIC deployment is blocked by inbound UDP
+restrictions on the test host; under kernel netem the loss20/bw1 gains reproduce while loss10
+narrows, and WebRTC's retransmissions are faster than the current QUIC stack under isolated 20%
+loss; PSNR budget is not guaranteed across batches.
 
 ## License
 

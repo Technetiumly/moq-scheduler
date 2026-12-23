@@ -23,6 +23,9 @@ this repository. This directory keeps only summary CSVs for the paper and reprod
 | `summary_seq_mandelbrot_4M.csv` | 1080p mandelbrot 4 Mbps, loss10 x `fifo` / `keyframe`, n=10, DUR=15 |
 | `summary_multisub_loss10_bw1.csv` / `summary_multisub_loss10_loss20.csv` | Multi-subscriber mixed links (two subscribers per publisher), n=10, DUR=15 |
 | `psnr_summary_extra.csv` | Freeze-aware PSNR/SSIM summaries for the extra batches above (including multi-subscriber) |
+| `summary_e2e_netem_n10.csv` | Kernel tc netem (n=10, DUR=12 s): LL-HLS / WebRTC per-frame latency, effective fps, freeze fraction, PSNR_t |
+| `summary_moq_netem_direct_n10.csv` | Kernel tc netem (n=10, DUR=12 s): direct MoQ fifo / keyframe(ttl2000) latency and PSNR_t |
+| `summary_moq_netem_relay_n10.csv` | Kernel tc netem (n=10, DUR=12 s): patched LAPS relay fifo / keyframe(ttl2000) latency and PSNR_t |
 
 ## Columns (`summary_*.csv`)
 
@@ -39,3 +42,4 @@ this repository. This directory keeps only summary CSVs for the paper and reprod
 - LAPS relay: `testbed/cpp/run_relay_test.sh`, `compare_relay.sh`; parallel server runner: `testbed/cpp/server_relay_matrix.py`
 - Multi-subscriber: `testbed/cpp/server_multisub_matrix.py`
 - PSNR/SSIM: `testbed/analysis/psnr_align.py` / `psnr_dirs.py` (for 1080p set `PSNR_WIDTH=1920 PSNR_HEIGHT=1080` and the sequence `PSNR_SRC_RAW`; SSIM is evaluated on a ~360p strided scale)
+- Kernel netem and HLS/WebRTC baselines: `testbed/e2e/run_e2e_matrix.py`, `run_moq_netem.py`, `sei_pub.py`, `hls_client.py`, `webrtc_client.py`, `analyze_e2e.py`, `analyze_moq_netem.py`; see `testbed/e2e/README.md`

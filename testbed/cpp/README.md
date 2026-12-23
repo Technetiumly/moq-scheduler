@@ -233,3 +233,12 @@ on the wire; a standards-track solution would carry or explicitly map TTL/priori
 
 Build note: LAPS pins libquicr `3665dbc`; local dependencies (picoquic/picotls/timeq/spdlog/
 moq-fabric) can be reused via `-DCPM_..._SOURCE` CMake overrides.
+
+## Kernel tc netem validation and HLS/WebRTC baselines
+
+`testbed/e2e/` contains the Linux veth/network-namespace runner with `tc netem` downlink
+shaping, the `/root/kf-moq` direct/relay runs (`run_moq_netem.py`), and the MediaMTX LL-HLS /
+WebRTC end-to-end runners (`run_e2e_matrix.py`). Under kernel netem, loss20 and bw1 reproduce
+the keyframe gains on both direct and relay paths (loss20 direct/relay p95 -57%/-57%, bw1
+direct/relay p95 -57%/-56%); loss10 has much lower absolute latency and a smaller gain.
+See `testbed/e2e/README.md` for the exact profiles, script usage and results.
