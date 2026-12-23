@@ -288,16 +288,22 @@ loss20 & adaptive & 100.1 & 987.7 & 2004.0 & 1765.6 & 39.72\\
 \end{tabular}
 \end{table}
 
-\textbf{1080p, multi-sequence, multi-bitrate.} We generate 1080p H.264 sequences with libx264
-(fixed GOP=30, no B-frames, 600 frames): testsrc2 at 2/4/8\,Mbps and mandelbrot at 4\,Mbps;
-runs use $n=10$, DUR=15\,s. Table~\ref{tab:seq1080} reports latency and PSNR\_t. Across all 7
-sequence/profile pairs, keyframe scheduling lowers mean p50 by 24--59\% and p95 by 29--58\%;
-PSNR\_t changes range from $-4.44$ to $+0.98$\,dB (largest loss on the 2\,Mbps loss10 pair due
-to higher freeze fraction; 4M/8M and mandelbrot remain within about 2.4\,dB).
+\textbf{1080p real sequences, multi-sequence, multi-bitrate.} We use the NTIA/ITS HDTV
+sequences Aspen and RedKayak~\cite{ntia_hdtv} (1920$\times$1080, 30\,fps, 570 frames/19\,s;
+raw 4:2:2 YUV converted to yuv420p and encoded with libx264 CBR at GOP=30, no B-frames, and
+AUD): Aspen at 2/4/8\,Mbps and RedKayak at 4\,Mbps; runs use $n=10$, DUR=15\,s.
+Table~\ref{tab:seq1080} reports latency and PSNR\_t. Across all 7 sequence/profile pairs,
+keyframe scheduling lowers mean p50 by 47--63\% and p95 by 17--57\%. PSNR\_t changes for most
+pairs range from $-5.68$ to $+0.79$\,dB (Aspen 2M bw2 $-1.79$\,dB, 4M loss10/bw2
+$-4.11/-5.68$\,dB, 8M loss10/bw2 $-1.26/-0.74$\,dB, RedKayak 4M loss10 $+0.79$\,dB). On the
+Aspen 2\,Mbps loss10 pair, however, PSNR\_t drops from 93.71 to 56.02\,dB and the freeze
+fraction rises from 0.068 to 0.503 (with large run-to-run variance), showing that real
+high-motion content under combined low bitrate and loss pays a larger quality/smoothness
+cost for the latency reduction; bitrate and TTL should be chosen jointly in deployment.
 
 \begin{table}[t]
 \centering
-\caption{1080p multi-sequence/multi-bitrate ($n=10$, DUR=15\,s; values fifo $\rightarrow$ keyframe).}
+\caption{1080p real sequences and multiple bitrates ($n=10$, DUR=15\,s; values fifo $\rightarrow$ keyframe).}
 \label{tab:seq1080}
 \setlength{\tabcolsep}{2pt}
 \scriptsize
@@ -305,13 +311,13 @@ to higher freeze fraction; 4M/8M and mandelbrot remain within about 2.4\,dB).
 \toprule
 Sequence & Profile & p50 (ms) & p95 (ms) & PSNR\_t (dB)\\
 \midrule
-testsrc2 2M & loss10 & 1280.9 $\rightarrow$ 807.7 & 4211.0 $\rightarrow$ 2006.8 & 82.97 $\rightarrow$ 78.53\\
-testsrc2 2M & bw2 & 1134.8 $\rightarrow$ 868.4 & 2838.3 $\rightarrow$ 2009.5 & 91.92 $\rightarrow$ 92.90\\
-testsrc2 4M & loss10 & 2352.5 $\rightarrow$ 1040.2 & 5007.3 $\rightarrow$ 2109.8 & 52.15 $\rightarrow$ 50.68\\
-testsrc2 4M & bw2 & 2551.9 $\rightarrow$ 1112.6 & 5014.1 $\rightarrow$ 2164.7 & 57.73 $\rightarrow$ 55.38\\
-testsrc2 8M & loss10 & 2736.0 $\rightarrow$ 1404.0 & 5692.2 $\rightarrow$ 2554.2 & 37.17 $\rightarrow$ 36.34\\
-testsrc2 8M & bw2 & 2899.0 $\rightarrow$ 1175.4 & 5542.7 $\rightarrow$ 2379.7 & 39.38 $\rightarrow$ 39.27\\
-mandelbrot 4M & loss10 & 2888.9 $\rightarrow$ 1192.0 & 5119.3 $\rightarrow$ 2165.4 & 47.37 $\rightarrow$ 46.76\\
+Aspen 2M & loss10 & 614.0 $\rightarrow$ 285.9 & 3892.1 $\rightarrow$ 1852.5 & 93.71 $\rightarrow$ 56.02\\
+Aspen 2M & bw2 & 761.1 $\rightarrow$ 404.1 & 2205.7 $\rightarrow$ 1836.3 & 97.19 $\rightarrow$ 95.40\\
+Aspen 4M & loss10 & 2132.5 $\rightarrow$ 817.1 & 4941.3 $\rightarrow$ 2234.8 & 54.70 $\rightarrow$ 50.59\\
+Aspen 4M & bw2 & 2368.0 $\rightarrow$ 945.3 & 5044.6 $\rightarrow$ 2201.6 & 62.33 $\rightarrow$ 56.65\\
+Aspen 8M & loss10 & 3768.2 $\rightarrow$ 1669.0 & 5784.4 $\rightarrow$ 4613.0 & 29.88 $\rightarrow$ 28.62\\
+Aspen 8M & bw2 & 3622.9 $\rightarrow$ 1589.3 & 5671.1 $\rightarrow$ 3319.0 & 33.59 $\rightarrow$ 32.85\\
+RedKayak 4M & loss10 & 2733.7 $\rightarrow$ 1024.2 & 5117.4 $\rightarrow$ 2184.3 & 46.23 $\rightarrow$ 47.02\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -430,12 +436,12 @@ controllable quality and smoothness for latency.
 
 \textbf{Measurement variance}: PSNR\_t is sensitive to freeze fraction; the per-batch std of PSNR\_t reaches 2.4 to 4.5 dB, and the loss10 ttl2000 vs fifo gap ranges from $-1.3$ dB (sweep batch) to $-3.0$ dB (final batch). Conclusions should rely on Pareto regions and repeated statistics rather than a single threshold.
 
-\textbf{Experimental scope}: in addition to the 640$\times$360 clip, we evaluate synthetic 1080p sequences (testsrc2/mandelbrot) at 2/4/8\,Mbps, two-subscriber heterogeneous links, a Linux kernel tc netem validation, and end-to-end HLS/WebRTC comparisons. Under kernel netem, loss20 and bw1 reproduce the latency gains while loss10 has lower absolute latency and a smaller gain, and the current QUIC stack is still slower than WebRTC under isolated 20\% loss. Because the cloud host blocks inbound UDP, public-network QUIC deployment remains future work.
+\textbf{Experimental scope}: in addition to the 640$\times$360 clip, we evaluate real 1080p sequences (NTIA/ITS Aspen and RedKayak) at 2/4/8\,Mbps, two-subscriber heterogeneous links, a Linux kernel tc netem validation, and end-to-end HLS/WebRTC comparisons. Under kernel netem, loss20 and bw1 reproduce the latency gains while loss10 has lower absolute latency and a smaller gain, and the current QUIC stack is still slower than WebRTC under isolated 20\% loss. Because the cloud host blocks inbound UDP, public-network QUIC deployment remains future work.
 
 \textbf{Relay and datagram}: stock LAPS does not propagate per-object TTL/priority; our experimental patch maps subgroup priority to a relay TTL and recovers gains, but a wire-level representation is still needed. \texttt{TrackMode::kDatagram} (QUIC datagrams~\cite{rfc9221}) with picoquic has \texttt{max\_datagram\_frame\_size = 1280} and libquicr implements no fragmentation, so 17 KB keyframe objects cannot go directly over datagrams.
 
 \section{Conclusion and Future Work}
-We proposed and implemented a keyframe-aware object scheduling scheme for the sender side of MoQ: Subgroup separation plus per-object TTL expiry for P/B frames. Experiments on libquicr/picoquic in direct mode with $n=20$ per setting show clear mean tail-latency reductions under weak networks (loss10 p95 $-51\%$, loss20 $-57\%$, bw1 $-57\%$), with a tunable latency-quality tradeoff; ablation indicates TTL expiry is the main lever. We also report that stock libquicr does not honor object-level priority in transport scheduling, and stock LAPS does not propagate per-object TTL/priority, which cancels relay-mode gains. With an experimental priority-based propagation patch, relay mode recovers direct-mode reductions at $n=20$ (loss10 p50 $-39\%$ / p95 $-53\%$, loss20 p50 $-48\%$ / p95 $-57\%$, PSNR\_t $-1.14/-1.07$ dB); an $n=50$ replication is consistent. An adaptive TTL controller based on sampled QUIC metrics further lowers loss10/loss20 p95 to 1390.1/2004.0\,ms, and 1080p multi-sequence/multi-bitrate and multi-subscriber experiments confirm the latency reductions. Kernel tc netem validation further shows that loss20/bw1 gains are reproduced on direct and relay paths, while loss10 shifts to lower absolute latency with a smaller gain; end-to-end comparisons against low-latency HLS and WebRTC show that keyframe-aware MoQ has the lowest latency under the 1\,Mbps limit but trails WebRTC's fast retransmission under isolated 20\% loss and trades freeze/PSNR\_t. Future work: (1) make libquicr honor object-level priority in transport queues beyond the prototype patch; (2) define a standards-track representation or explicit mapping of TTL/priority across MoQ relays (LAPS); (3) integrate adaptive TTL with full congestion-control state and selective retransmission; (4) evaluate public-network deployment where UDP is reachable.
+We proposed and implemented a keyframe-aware object scheduling scheme for the sender side of MoQ: Subgroup separation plus per-object TTL expiry for P/B frames. Experiments on libquicr/picoquic in direct mode with $n=20$ per setting show clear mean tail-latency reductions under weak networks (loss10 p95 $-51\%$, loss20 $-57\%$, bw1 $-57\%$), with a tunable latency-quality tradeoff; ablation indicates TTL expiry is the main lever. We also report that stock libquicr does not honor object-level priority in transport scheduling, and stock LAPS does not propagate per-object TTL/priority, which cancels relay-mode gains. With an experimental priority-based propagation patch, relay mode recovers direct-mode reductions at $n=20$ (loss10 p50 $-39\%$ / p95 $-53\%$, loss20 p50 $-48\%$ / p95 $-57\%$, PSNR\_t $-1.14/-1.07$ dB); an $n=50$ replication is consistent. An adaptive TTL controller based on sampled QUIC metrics further lowers loss10/loss20 p95 to 1390.1/2004.0\,ms, and 1080p real-sequence multi-bitrate and multi-subscriber experiments confirm the latency reductions, with larger freeze/PSNR\_t cost on the real 2\,Mbps loss10 pair. Kernel tc netem validation further shows that loss20/bw1 gains are reproduced on direct and relay paths, while loss10 shifts to lower absolute latency with a smaller gain; end-to-end comparisons against low-latency HLS and WebRTC show that keyframe-aware MoQ has the lowest latency under the 1\,Mbps limit but trails WebRTC's fast retransmission under isolated 20\% loss and trades freeze/PSNR\_t. Future work: (1) make libquicr honor object-level priority in transport queues beyond the prototype patch; (2) define a standards-track representation or explicit mapping of TTL/priority across MoQ relays (LAPS); (3) integrate adaptive TTL with full congestion-control state and selective retransmission; (4) evaluate public-network deployment where UDP is reachable.
 
 \bibliographystyle{IEEEtran}
 \bibliography{refs}

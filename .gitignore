@@ -7,6 +7,7 @@ testbed/data/*
 !testbed/data/.gitkeep
 testbed/media/*
 !testbed/media/README.md
+!testbed/media/DERF_NTIA_HDTV_Readme.txt
 
 # Build and cache
 build/

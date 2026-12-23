@@ -159,23 +159,28 @@ keyframe p95 1977.2 ms vs keyframe-aware 667.7/1938.3 ms, PSNR_t 79.71, keyframe
 loss20 uniform 1336.0/2243.4 ms, PSNR_t 38.58, 92.8 objects vs keyframe-aware 1074.2/2367.5 ms,
 PSNR_t 41.07, 104.5 objects.
 
-## 1080p multi-sequence / multi-bitrate (n=10, DUR=15 s)
+## 1080p real-sequence multi-bitrate (n=10, DUR=15 s)
 
-Synthetic 1080p H.264 sequences (libx264, GOP=30, no B-frames, 600 frames) generated with
-ffmpeg (`aud=1` required by the frame parser). Values are fifo -> keyframe(ttl2000):
+Real 1080p sequences from the NTIA/ITS HDTV set (Aspen and RedKayak; 1920x1080, 30 fps,
+570 frames/19 s; raw 4:2:2 YUV converted to yuv420p and encoded with libx264 CBR at GOP=30,
+no B-frames, `aud=1`; see `testbed/media/DERF_NTIA_HDTV_Readme.txt` for the research-use
+terms). Values are fifo -> keyframe(ttl2000):
 
 | Sequence | Profile | p50 (ms) | p95 (ms) | PSNR_t (dB) |
 | --- | --- | --- | --- | --- |
-| testsrc2 2M | loss10 | 1280.9 -> 807.7 | 4211.0 -> 2006.8 | 82.97 -> 78.53 |
-| testsrc2 2M | bw2 | 1134.8 -> 868.4 | 2838.3 -> 2009.5 | 91.92 -> 92.90 |
-| testsrc2 4M | loss10 | 2352.5 -> 1040.2 | 5007.3 -> 2109.8 | 52.15 -> 50.68 |
-| testsrc2 4M | bw2 | 2551.9 -> 1112.6 | 5014.1 -> 2164.7 | 57.73 -> 55.38 |
-| testsrc2 8M | loss10 | 2736.0 -> 1404.0 | 5692.2 -> 2554.2 | 37.17 -> 36.34 |
-| testsrc2 8M | bw2 | 2899.0 -> 1175.4 | 5542.7 -> 2379.7 | 39.38 -> 39.27 |
-| mandelbrot 4M | loss10 | 2888.9 -> 1192.0 | 5119.3 -> 2165.4 | 47.37 -> 46.76 |
+| Aspen 2M | loss10 | 614.0 -> 285.9 | 3892.1 -> 1852.5 | 93.71 -> 56.02 |
+| Aspen 2M | bw2 | 761.1 -> 404.1 | 2205.7 -> 1836.3 | 97.19 -> 95.40 |
+| Aspen 4M | loss10 | 2132.5 -> 817.1 | 4941.3 -> 2234.8 | 54.70 -> 50.59 |
+| Aspen 4M | bw2 | 2368.0 -> 945.3 | 5044.6 -> 2201.6 | 62.33 -> 56.65 |
+| Aspen 8M | loss10 | 3768.2 -> 1669.0 | 5784.4 -> 4613.0 | 29.88 -> 28.62 |
+| Aspen 8M | bw2 | 3622.9 -> 1589.3 | 5671.1 -> 3319.0 | 33.59 -> 32.85 |
+| RedKayak 4M | loss10 | 2733.7 -> 1024.2 | 5117.4 -> 2184.3 | 46.23 -> 47.02 |
 
-p50 reductions are 24-59% and p95 reductions 29-58%; PSNR_t changes range from -4.44 dB
-(testsrc2 2M loss10) to +0.98 dB (testsrc2 2M bw2).
+Keyframe scheduling reduces p50 by 47-63% and p95 by 17-57%. PSNR_t changes range from
+-5.68 dB (Aspen 4M bw2) to +0.79 dB (RedKayak 4M loss10); the Aspen 2M loss10 pair drops
+from 93.71 to 56.02 dB with freeze fraction rising from 0.068 to 0.503, i.e., real
+high-motion content under combined low bitrate and loss pays a larger quality/smoothness
+cost.
 
 ## Multi-subscriber heterogeneous links (n=10, DUR=15 s)
 

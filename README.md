@@ -34,8 +34,10 @@ Additional evaluations in `testbed/results/`:
   (loss10 keyframe p95 1977 ms vs 630 ms for keyframe-aware) and is worse in loss20 quality/objects.
 - **Adaptive TTL** (`--adaptive-ttl`, QUIC RTT and in-transit/cwnd feedback): loss10 p50/p95
   562.9/1390.1 ms, loss20 987.7/2004.0 ms, PSNR_t 79.21/39.72.
-- **1080p multi-sequence/multi-bitrate** (testsrc2 2/4/8 Mbps and mandelbrot 4 Mbps, n=10):
-  p50 reductions 24-59% and p95 reductions 29-58% across loss10/bw2.
+- **1080p real-sequence multi-bitrate** (NTIA/ITS Aspen 2/4/8 Mbps and RedKayak 4 Mbps, n=10):
+  p50 reductions 47-63% and p95 reductions 17-57% across loss10/bw2; most PSNR_t changes are
+  -5.68 to +0.79 dB, while Aspen 2 Mbps loss10 drops from 93.71 to 56.02 dB (freeze
+  0.068 -> 0.503), exposing a stronger latency-quality tradeoff on real high-motion content.
 - **Multi-subscriber heterogeneous links** (loss10+bw1 and loss10+loss20, n=10): both receivers
   improve simultaneously with no starvation.
 - **Kernel tc netem validation and HLS/WebRTC comparison** (`testbed/e2e/`, n=10, DUR=12 s):
