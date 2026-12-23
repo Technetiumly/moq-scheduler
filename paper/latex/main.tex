@@ -14,7 +14,7 @@
 \maketitle
 
 \begin{abstract}
-Media over QUIC (MoQ) carries video objects over reliable QUIC streams. Under lossy or rate-limited links, keyframes and P/B frames queued on the same connection suffer from head-of-line blocking and tail-latency spikes. This paper studies object-level scheduling on a C++ MoQ stack (Quicr/libquicr, MoQ draft-18, picoquic) without re-encoding the video (only inserting non-decoded timestamp SEI in object payloads): the publisher assigns different MoQ Subgroups and per-object TTLs to keyframes and P/B frames, so that the sender time queue expires and drops stale P/B objects instead of letting them block keyframes. We implement a prototype with timestamp-embedded SEI objects for per-object latency measurement and a freeze-aware timeline PSNR/SSIM methodology, and evaluate policy variants in direct publisher-to-subscriber mode with a user-space UDP shaper under 10\% loss (loss10), 20\% loss (loss20), and a 1 Mbps rate limit (bw1) with $n=20$ repetitions on a 192-core server. With keyframe + \texttt{pb-ttl=2000}, loss10 mean p50 latency drops from 1018.9 ms to 627.5 ms ($-38\%$) and p95 from 3950.4 ms to 1943.2 ms ($-51\%$); bw1 improves p50 by $-54\%$ and p95 by $-57\%$; loss20 improves p50/p95 by $-50\%/-57\%$. Ablation shows the overall latency gain mainly comes from TTL-expiry dropping: splitting subgroups/priorities alone yields no benefit. A TTL sweep traces a latency-quality tradeoff: in the sweep batch \texttt{pb-ttl} $\in [2000, 2500]$ ms gives 1.0 to 1.3 dB PSNR\_t loss, while a second $n=20$ batch with ttl2000 shows 3.0 dB loss; this interval is therefore an empirical tradeoff rather than a strict 2 dB guarantee. We further integrate the LAPS relay and observe that although it preserves \texttt{subgroup\_id}, it does not propagate publisher per-object TTL/priority to the relay-to-subscriber hop by default, which largely cancels the latency benefit in relay mode (small-sample trend, $n=8/5$). With an experimental priority/TTL propagation patch (object priority carried in the stream header and mapped to a relay TTL), relay mode recovers direct-mode gains at $n=20$: loss10 p50 $-39\%$ / p95 $-53\%$, loss20 p50 $-48\%$ / p95 $-57\%$, with PSNR\_t changes of $-1.14$ and $-1.07$ dB. An adaptive TTL controller driven by sampled QUIC RTT and in-transit/cwnd pressure further reduces loss10 p95 to 1390.1 ms and loss20 p95 to 2004.0 ms at similar quality. Additional 1080p multi-sequence/multi-bitrate ($n=10$) and two-subscriber heterogeneous-link experiments show consistent latency reductions, while real high-motion 1080p content under low bitrate and loss exposes larger freeze/PSNR\_t costs (including bimodal congestion-collapse runs at intermediate TTLs). A kernel \texttt{tc netem} validation on a Linux veth stack reproduces the gains under loss20 and bw1 (direct p50/p95 $-55\%/-58\%$, relay $-40\%/-57\%$), while loss10 exhibits lower absolute latency and smaller gains; end-to-end comparisons under the same netem show that keyframe-aware MoQ achieves the lowest latency under the 1 Mbps limit (907 ms p50 vs.\ 4017 ms for WebRTC and 7049 ms for low-latency HLS), whereas WebRTC's fast retransmissions outperform the current QUIC stack under isolated 20\% loss.
+Media over QUIC (MoQ) carries video objects over reliable QUIC streams. Under lossy or rate-limited links, keyframes and P/B frames queued on the same connection suffer from head-of-line blocking and tail-latency spikes. This paper studies object-level scheduling on a C++ MoQ stack (Quicr/libquicr, MoQ draft-18, picoquic) without re-encoding the video (only inserting non-decoded timestamp SEI in object payloads): the publisher assigns different MoQ Subgroups and per-object TTLs to keyframes and P/B frames, so that the sender time queue expires and drops stale P/B objects instead of letting them block keyframes. We implement a prototype with timestamp-embedded SEI objects for per-object latency measurement and a freeze-aware timeline PSNR/SSIM methodology, and evaluate policy variants in direct publisher-to-subscriber mode with a user-space UDP shaper under 10\% loss (loss10), 20\% loss (loss20), and a 1 Mbps rate limit (bw1) with $n=20$ repetitions on a 192-core server. With keyframe + \texttt{pb-ttl=2000}, loss10 mean p50 latency drops from 1027.9 ms to 649.1 ms ($-36.9\%$) and p95 from 4264.5 ms to 1930.8 ms ($-54.7\%$); bw1 improves p50 by $-60.2\%$ and p95 by $-55.7\%$; loss20 improves p50 by $-53.3\%$ while p95 improves by $16.1\%$. Ablation shows the overall latency gain mainly comes from TTL-expiry dropping: splitting subgroups/priorities alone yields no benefit. A TTL sweep on the real 640$\times$360 clip traces a latency-quality tradeoff: \texttt{pb-ttl} $\in [2000, 2500]$ ms reduces p95 by 44\%--49\% but loses 5.9--6.7 dB PSNR\_t; this interval is an empirical tradeoff rather than a strict 2 dB guarantee. We further integrate the LAPS relay and observe that although it preserves \texttt{subgroup\_id}, it does not propagate publisher per-object TTL/priority to the relay-to-subscriber hop by default, which largely cancels the latency benefit in relay mode (small-sample trend, $n=8/5$). With an experimental priority/TTL propagation patch (object priority carried in the stream header and mapped to a relay TTL), relay mode recovers substantial gains at $n=20$: loss10 p50 $-42.0\%$ / p95 $-57.2\%$ and loss20 p50 $-56.6\%$ / p95 $-19.2\%$, with PSNR\_t changes of $-4.58$ and $-3.47$ dB. An adaptive TTL controller driven by sampled QUIC RTT and in-transit/cwnd pressure further reduces loss10/loss20 p95 to 1431.7/3389.0 ms. Additional 1080p multi-sequence/multi-bitrate ($n=10$) and two-subscriber heterogeneous-link experiments show consistent latency reductions, while real high-motion 1080p content under low bitrate and loss exposes larger freeze/PSNR\_t costs (including bimodal congestion-collapse runs at intermediate TTLs). A kernel \texttt{tc netem} validation on a Linux veth stack reproduces the gains under loss20 and bw1 (p50 reductions of about 50\%--59\% and p95 reductions of about 55\%--56\%), while loss10 p95 becomes unstable under real-content random loss; end-to-end comparisons under the same netem show that keyframe-aware MoQ achieves the lowest latency under the 1 Mbps limit (about 1000 ms p50 vs.\ 4095 ms for WebRTC and 8060 ms for low-latency HLS), whereas WebRTC's fast retransmissions outperform the current QUIC stack under isolated 20\% loss.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -27,7 +27,7 @@ MoQ (Media over QUIC) tries to balance low latency and scalable distribution. Bu
 
 Our first-stage experiments on the Rust prototype (\texttt{moq-dev/moq} 0.22.0 with \texttt{netem} and \texttt{moq-shaper}) falsified an initial hypothesis: under reliable QUIC, keyframes remain about 59/60 reachable and the default relay does not actively drop groups; the real bottleneck is the 0.8 to 1 s latency spike caused by retransmission and in-stream HOL blocking. Relay-side bandwidth truncation or deadline-based dropping brought little benefit because sender buffers absorb losses and the serve loop lacks backpressure. This motivated a shift to object-level TTL and stream separation above the transport layer.
 
-This paper contributes four parts. First, we build a keyframe-aware object scheduling prototype on C++ libquicr (MoQ draft-18, picoquic): keyframes use a dedicated low-numbered subgroup, while P/B objects are assigned a short per-object TTL so the sender time queue drops stale objects instead of letting them block keyframes. Second, we establish a reproducible evaluation methodology: per-object end-to-end latency via SEI timestamps and freeze-aware timeline PSNR/SSIM, separating object latency from playback freezing; all experiments use $n=20$ repetitions (340 additional runs) on a 192-core server with 16-way parallelism. Third, we provide complete evidence: main comparison, TTL sweep (Pareto), ablation showing TTL is the main lever, and loss20 sensitivity. Fourth, we identify two propagation gaps: stock libquicr uses handler-level priority instead of per-object priority in its send path, and stock LAPS does not propagate per-object TTL/priority to the relay-to-subscriber hop. We provide an experimental propagation patch (object priority in the stream header, per-object TTL on continuation bytes, and a priority-derived relay TTL) that recovers direct-mode latency gains in relay mode at $n=20$ (loss10 p50 $-39\%$ / p95 $-53\%$, loss20 p50 $-48\%$ / p95 $-57\%$) with about 1.1 dB PSNR\_t loss.
+This paper contributes four parts. First, we build a keyframe-aware object scheduling prototype on C++ libquicr (MoQ draft-18, picoquic): keyframes use a dedicated low-numbered subgroup, while P/B objects are assigned a short per-object TTL so the sender time queue drops stale objects instead of letting them block keyframes. Second, we establish a reproducible evaluation methodology: per-object end-to-end latency via SEI timestamps and freeze-aware timeline PSNR/SSIM, separating object latency from playback freezing; all experiments use $n=20$ repetitions (340 additional runs) on a 192-core server with 16-way parallelism. Third, we provide complete evidence: main comparison, TTL sweep (Pareto), ablation showing TTL is the main lever, and loss20 sensitivity. Fourth, we identify two propagation gaps: stock libquicr uses handler-level priority instead of per-object priority in its send path, and stock LAPS does not propagate per-object TTL/priority to the relay-to-subscriber hop. We provide an experimental propagation patch (object priority in the stream header, per-object TTL on continuation bytes, and a priority-derived relay TTL) that recovers substantial relay-mode gains at $n=20$ (loss10 p50 $-42.0\%$ / p95 $-57.2\%$, loss20 p50 $-56.6\%$ / p95 $-19.2\%$) with about 4.6/3.5 dB PSNR\_t loss.
 
 \section{Background and Related Work}
 
@@ -91,17 +91,17 @@ The intuition is that latency is determined by queue depth. If P/B objects get a
 \toprule
 Profile & Mode & Obj & p50 & p95 & KF p50/p95 & fps & Freeze & PSNR\_t\\
 \midrule
-loss10 & fifo & 328.1 & 1018.9 & 3950.4 & n/a & 23.68 & 0.211 & 82.59\\
-loss10 & kf-2000 & 320.5 & 627.5 & 1943.2 & 476.0/630.6 & 22.58 & 0.247 & 79.62\\
-loss20 & fifo & 97.1 & 2136.2 & 5275.3 & n/a & 7.86 & 0.738 & 40.75\\
-loss20 & kf-2000 & 104.2 & 1067.7 & 2293.5 & 1440.4/2050.8 & 7.90 & 0.737 & 40.93\\
-bw1 & fifo & 199.5 & 2281.2 & 5039.6 & n/a & 15.15 & 0.495 & 60.01\\
-bw1 & kf-2000 & 200.1 & 1044.3 & 2173.9 & 741.0/845.2 & 14.18 & 0.527 & 57.55\\
+loss10 & fifo & 301.5 & 1027.9 & 4264.5 & n/a & 24.33 & 0.189 & 83.56\\
+loss10 & kf-2000 & 302.4 & 649.1 & 1930.8 & 720.6/1349.5 & 22.12 & 0.263 & 78.28\\
+loss20 & fifo & 76.2 & 2590.6 & 5357.5 & n/a & 7.04 & 0.765 & 37.66\\
+loss20 & kf-2000 & 69.5 & 1208.5 & 4492.3 & 3960.9/6381.4 & 5.74 & 0.817 & 32.98\\
+bw1 & fifo & 173.9 & 2717.7 & 5061.8 & n/a & 14.34 & 0.522 & 57.09\\
+bw1 & kf-2000 & 169.4 & 1080.8 & 2241.3 & 1239.8/1900.9 & 12.83 & 0.572 & 53.98\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:main} and Fig.~\ref{fig:cdf} show three main observations: (1) mean latency drops clearly in all profiles: loss10 p50 $-38\%$/p95 $-51\%$, loss20 $-50\%/-57\%$, bw1 $-54\%/-57\%$; received-object counts are close to fifo, with batch-dependent direction (main batch loss20: 104.2 vs 97.1; sensitivity batch: 98.3 vs 101.7); (2) keyframe latency is far below the overall tail: loss10 keyframe p95 is 630.6 ms versus 3950.4 ms for all fifo objects, although this comparison mixes TTL dropping and Subgroup isolation so the isolated contribution of the latter cannot be quantified; (3) quality overhead is scenario- and batch-dependent: loss10 PSNR\_t $-2.97$ dB (std 3.9; another $n=20$ sweep batch gives $-1.32$ dB), bw1 $-2.46$ dB, loss20 $+0.18$ dB in the main batch but $-1.66$ dB in the sensitivity batch. Fig.~\ref{fig:quality} shows eff\_fps and PSNR\_t.
+Table~\ref{tab:main} and Fig.~\ref{fig:cdf} show three main observations: (1) mean latency drops in all profiles: loss10 p50 $-36.9\%$/p95 $-54.7\%$, loss20 $-53.3\%/-16.1\%$, bw1 $-60.2\%/-55.7\%$; the loss20 p95 gain shrinks because the real-video keyframe p95 reaches 6381.4 ms, and received-object counts are close to fifo (loss20: 69.5 vs 76.2); (2) keyframe latency stays below the overall tail: loss10 keyframe p95 is 1349.5 ms versus 4264.5 ms for all fifo objects, although this comparison mixes TTL dropping and Subgroup isolation so the isolated contribution of the latter cannot be quantified; (3) on real 640$\times$360 content, quality overhead is larger than on synthetic patterns: loss10/bw1/loss20 PSNR\_t changes are $-5.28/-3.11/-4.68$ dB (std 3.5--4.8 dB), with SSIM\_t 0.8887/0.7500/0.5770. Fig.~\ref{fig:quality} shows eff\_fps and PSNR\_t.
 
 \begin{figure*}[t]
 \centering
@@ -129,18 +129,18 @@ Table~\ref{tab:main} and Fig.~\ref{fig:cdf} show three main observations: (1) me
 \toprule
 Mode & Obj & p50 & p95 & KF p50/p95 & Freeze & PSNR\_t\\
 \midrule
-fifo & 326.4 & 1156.3 & 4078.7 & n/a & 0.220 & 81.84\\
-ttl=1000 & 320.1 & 505.5 & 1041.6 & 376.1/516.2 & 0.257 & 78.87\\
-ttl=1500 & 321.8 & 582.1 & 1492.5 & 417.7/586.2 & 0.249 & 79.50\\
-ttl=2000 & 326.6 & 656.6 & 1945.9 & 463.5/631.0 & 0.236 & 80.52\\
-ttl=2500 & 327.7 & 690.0 & 2348.6 & 489.9/657.6 & 0.232 & 80.84\\
-ttl=3000 & 328.1 & 753.5 & 2727.1 & 516.0/706.0 & 0.230 & 80.99\\
-ttl=5000 & 323.6 & 877.1 & 4082.0 & 540.6/868.3 & 0.214 & 82.26\\
+fifo & 305.8 & 1041.3 & 4271.9 & n/a & 0.181 & 84.16\\
+ttl=1000 & 288.4 & 479.9 & 1031.5 & 634.4/966.9 & 0.313 & 74.27\\
+ttl=1500 & 300.7 & 545.4 & 1491.7 & 648.4/1176.1 & 0.270 & 77.72\\
+ttl=2000 & 299.9 & 614.4 & 1921.7 & 700.1/1299.8 & 0.271 & 77.49\\
+ttl=2500 & 297.7 & 682.0 & 2375.2 & 759.2/1453.5 & 0.261 & 78.30\\
+ttl=3000 & 297.2 & 808.3 & 2825.2 & 851.3/1628.8 & 0.257 & 78.64\\
+ttl=5000 & 311.9 & 752.4 & 4116.8 & 778.6/1578.1 & 0.167 & 85.50\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Relative to fifo (PSNR\_t 81.84), the PSNR changes are $-3.0$, $-2.3$, $-1.3$, $-1.0$, $-0.9$, $+0.4$ dB for ttl 1000, 1500, 2000, 2500, 3000, 5000. Shorter TTL yields lower latency but more quality loss, forming a clear Pareto tradeoff (Fig.~\ref{fig:pareto}). In the sweep batch, \texttt{pb-ttl} $\in [2000,2500]$ ms gives 1.0 to 1.3 dB PSNR\_t loss (ttl2500 still reduces p95 by $42\%$); however, a second $n=20$ batch with ttl2000 shows 3.0 dB loss and within-batch std reaches 3.5 to 4.5 dB. This interval is therefore an empirical tradeoff rather than a strict guarantee under the 2 dB budget.
+Relative to fifo (PSNR\_t 84.16), the PSNR changes are $-9.89$, $-6.44$, $-6.67$, $-5.86$, $-5.52$, $+1.34$ dB for ttl 1000, 1500, 2000, 2500, 3000, 5000. Shorter TTL yields lower latency but more quality loss, forming a clear Pareto tradeoff (Fig.~\ref{fig:pareto}). Under real content the loss rises to about 5.5--9.9 dB: \texttt{pb-ttl} $\in [2000,2500]$ ms reduces p95 by 44\%--49\% with 5.9--6.7 dB PSNR\_t loss, an empirical tradeoff rather than a strict 2 dB guarantee; ttl1000 gives the lowest p95 ($-76\%$) at a larger quality cost, while ttl5000 is quality-first ($+1.34$ dB but p95 only $-3.6\%$).
 
 \begin{figure}[t]
 \centering
@@ -161,16 +161,16 @@ Relative to fifo (PSNR\_t 81.84), the PSNR changes are $-3.0$, $-2.3$, $-1.3$, $
 \toprule
 Mode & Obj & p50 & p95 & Freeze & PSNR\_t\\
 \midrule
-fifo & 332.8 & 987.4 & 3769.2 & 0.208 & 82.78\\
-prio & 325.9 & 880.4 & 3982.2 & 0.219 & 81.91\\
-ttl (500 ms) & 308.9 & 377.6 & 598.0 & 0.287 & 76.48\\
-keyframe (500 ms) & 313.6 & 342.0 & 599.3 & 0.277 & 77.27\\
-keyframe (2000 ms) & 327.6 & 651.0 & 1957.2 & 0.233 & 80.74\\
+fifo & 309.1 & 832.9 & 4289.0 & 0.178 & 84.47\\
+prio & 303.4 & 901.5 & 4298.4 & 0.184 & 84.10\\
+ttl (500 ms) & 274.9 & 396.3 & 622.2 & 0.365 & 69.54\\
+keyframe (500 ms) & 289.4 & 326.3 & 618.0 & 0.325 & 73.04\\
+keyframe (2000 ms) & 300.8 & 652.2 & 1951.5 & 0.267 & 77.89\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:ablation} shows that splitting subgroups/priorities alone (\texttt{prio}) does not improve overall p95 (mean 3982.2 ms vs 3769.2 ms for fifo; the difference is within batch standard deviation), whereas TTL only drops p95 to 598.0 ms, almost identical to the keyframe combination (599.3 ms). The overall latency gain thus comes mainly from TTL-expiry dropping, and no independent contribution of Subgroup isolation is observed on overall latency; since fifo cannot separate keyframe latency by frame type, the isolated effect of isolation on keyframes themselves is not quantifiable here. Inspecting libquicr shows that the send path's \texttt{Enqueue} uses the handler-level \texttt{GetPublishObjectPriority()} rather than the per-object header priority, so object-level priority never enters transport scheduling in the current implementation. Fig.~\ref{fig:ablation} visualizes the ablation.
+Table~\ref{tab:ablation} shows that splitting subgroups/priorities alone (\texttt{prio}) does not improve overall p95 (mean 4298.4 ms vs 4289.0 ms for fifo; the difference is within batch standard deviation), whereas TTL only drops p95 to 622.2 ms, almost identical to the keyframe combination (618.0 ms). The overall latency gain thus comes mainly from TTL-expiry dropping, and no independent contribution of Subgroup isolation is observed on overall latency; since fifo cannot separate keyframe latency by frame type, the isolated effect of isolation on keyframes themselves is not quantifiable here. Inspecting libquicr shows that the send path's \texttt{Enqueue} uses the handler-level \texttt{GetPublishObjectPriority()} rather than the per-object header priority, so object-level priority never enters transport scheduling in the current implementation. Fig.~\ref{fig:ablation} visualizes the ablation.
 
 \begin{figure*}[t]
 \centering
@@ -191,16 +191,16 @@ Table~\ref{tab:ablation} shows that splitting subgroups/priorities alone (\textt
 \toprule
 Mode & Obj & p50 & p95 & Freeze & PSNR\_t\\
 \midrule
-fifo & 101.7 & 2154.2 & 5243.3 & 0.728 & 41.54\\
-ttl=1000 & 93.0 & 816.7 & 1639.1 & 0.773 & 38.15\\
-ttl=2000 & 98.3 & 1127.1 & 2322.3 & 0.750 & 39.88\\
-ttl=3000 & 97.5 & 1448.6 & 3342.1 & 0.738 & 40.76\\
-prio64+ttl=1000 & 93.5 & 820.1 & 1388.2 & 0.771 & 38.28\\
+fifo & 67.3 & 3034.3 & 5516.1 & 0.794 & 35.53\\
+ttl=1000 & 63.3 & 866.3 & 3479.8 & 0.836 & 32.52\\
+ttl=2000 & 74.2 & 1192.8 & 4389.1 & 0.801 & 34.55\\
+ttl=3000 & 73.8 & 1564.1 & 4829.7 & 0.810 & 33.37\\
+prio64+ttl=1000 & 65.8 & 837.9 & 3473.1 & 0.829 & 32.99\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Under loss20 (Table~\ref{tab:sens}), ttl=2000 remains the balanced choice: object count close to fifo (98.3 vs 101.7), p50 $-48\%$, p95 $-56\%$, PSNR\_t $-1.66$ dB. ttl=1000 gives lower latency but starves P/B (PSNR $-3.39$ dB, eff\_fps 6.85).
+Under loss20 (Table~\ref{tab:sens}), real-video keyframe-tail latency narrows the overall p95 gain: ttl=2000 gives p50 $-60.7\%$ and p95 $-20.4\%$ with PSNR\_t $-0.98$ dB and object count close to fifo (74.2 vs 67.3), while ttl=1000 lowers latency further (p50 $-71.5\%$, p95 $-36.9\%$) but costs 3.01 dB PSNR\_t and raises freeze to 0.836.
 
 \subsection{LAPS Relay Mode: Propagation Gap and Patch}
 
@@ -214,17 +214,17 @@ Under loss20 (Table~\ref{tab:sens}), ttl=2000 remains the balanced choice: objec
 \toprule
 Profile & Mode & Obj & p50 & p95 & KF p50/p95\\
 \midrule
-loss10 & fifo & 316.2 & 1085.0 & 4219.9 & n/a\\
-loss10 & kf-2000 & 313.6 & 973.8 & 4065.6 & 546.2/950.6\\
-loss20 & fifo & 95.6 & 1916.4 & 5288.5 & n/a\\
-loss20 & kf-2000 & 99.4 & 1712.6 & 5238.4 & 2828.8/3905.1\\
+loss10 & fifo & 294.0 & 809.7 & 4206.1 & n/a\\
+loss10 & kf-2000 & 294.0 & 735.6 & 4102.9 & 830.8/1782.5\\
+loss20 & fifo & 76.2 & 2680.2 & 4982.2 & n/a\\
+loss20 & kf-2000 & 82.8 & 1579.6 & 5466.7 & 3935.4/8720.2\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-We also ran the publisher in client mode against the LAPS relay with the shaper on the relay-to-subscriber side (Table~\ref{tab:relay}, Fig.~\ref{fig:relay}). Given the small sample sizes ($n=8$ for loss10, $n=5$ for loss20), this should be read as a trend-level negative result. The relay forwards correctly and end-to-end \texttt{subgroup\_id} is preserved (keyframe subgroup 0, P/B subgroup 1), so keyframe latency is low. However, overall p50/p95 only improve by $-10\%/-4\%$ on loss10 and are essentially unchanged on loss20, far less than in direct mode. The reason is that LAPS's \texttt{SubscribeTrackHandler::AddSubscriber} creates an outgoing \texttt{PublishTrackHandler} per subscriber whose default TTL is the subscribe parameter or \texttt{kDefaultObjectTtl = 5000 ms}, inheriting neither the publisher's per-object \texttt{pb-ttl} nor its priority. Since per-object TTL is the main lever in direct mode, the relay loses it. Lowering the relay TTL via \texttt{-t/--object\_ttl} crashes with ``TTL is greater than max duration'' because \texttt{time\_queue\_max\_duration} $= 2\times\texttt{object\_ttl}$ becomes smaller than the 5000 ms default TTL.
+We also ran the publisher in client mode against the LAPS relay with the shaper on the relay-to-subscriber side (Table~\ref{tab:relay}, Fig.~\ref{fig:relay}). Given the small sample sizes ($n=8$ for loss10, $n=5$ for loss20), this should be read as a trend-level negative result. The relay forwards correctly and end-to-end \texttt{subgroup\_id} is preserved (keyframe subgroup 0, P/B subgroup 1), so keyframe latency is low. However, overall p50/p95 only improve by $-9.2\%/-2.5\%$ on loss10 and loss20 p95 rises by $9.7\%$, far less than in direct mode. The reason is that LAPS's \texttt{SubscribeTrackHandler::AddSubscriber} creates an outgoing \texttt{PublishTrackHandler} per subscriber whose default TTL is the subscribe parameter or \texttt{kDefaultObjectTtl = 5000 ms}, inheriting neither the publisher's per-object \texttt{pb-ttl} nor its priority. Since per-object TTL is the main lever in direct mode, the relay loses it. Lowering the relay TTL via \texttt{-t/--object\_ttl} crashes with ``TTL is greater than max duration'' because \texttt{time\_queue\_max\_duration} $= 2\times\texttt{object\_ttl}$ becomes smaller than the 5000 ms default TTL.
 
-\textbf{Propagation patch.} To test whether the gap is the cause, we patch the libquicr send path to emit per-object priority in the subgroup header and transport enqueue, extend \texttt{ForwardPublishedData} with optional per-object TTL/priority for pre-encoded continuation bytes, and have LAPS derive a relay TTL from subgroup priority ($\le 10$: 5000 ms, otherwise 2000 ms) when enabled by \texttt{LAPS\_RELAY\_TTL\_POLICY}. The fifo baseline keeps the relay default (5000 ms). Table~\ref{tab:relaypatch} reports $n=20$ results from a 16-way parallel server run: relay mode recovers direct-mode gains, with loss10 p50 $-39\%$ / p95 $-53\%$, loss20 p50 $-48\%$ / p95 $-57\%$, object counts close to fifo, and PSNR\_t changes of $-1.14$ dB and $-1.07$ dB respectively. This is an experimental mapping because MoQ draft-18 carries no per-object TTL on the wire; a standards-track design would carry or explicitly map TTL/priority across hops.
+\textbf{Propagation patch.} To test whether the gap is the cause, we patch the libquicr send path to emit per-object priority in the subgroup header and transport enqueue, extend \texttt{ForwardPublishedData} with optional per-object TTL/priority for pre-encoded continuation bytes, and have LAPS derive a relay TTL from subgroup priority ($\le 10$: 5000 ms, otherwise 2000 ms) when enabled by \texttt{LAPS\_RELAY\_TTL\_POLICY}. The fifo baseline keeps the relay default (5000 ms). Table~\ref{tab:relaypatch} reports $n=20$ results from a 16-way parallel server run: relay mode recovers substantial gains, with loss10 p50 $-42.0\%$ / p95 $-57.2\%$ and PSNR\_t $82.37\rightarrow77.79$ ($-4.58$ dB), loss20 p50 $-56.6\%$ / p95 $-19.2\%$ and PSNR\_t $37.46\rightarrow33.99$ ($-3.47$ dB); the loss20 p95 gain is limited by the real-video keyframe tail. An $n=50$ replication is consistent: loss10 960.6/4160.0 to 588.3/1833.3 ms (PSNR\_t 82.03 to 77.03) and loss20 2506.7/5004.6 to 1107.9/4152.7 ms (PSNR\_t 37.68 to 33.77). This is an experimental mapping because MoQ draft-18 carries no per-object TTL on the wire; a standards-track design would carry or explicitly map TTL/priority across hops.
 
 \begin{table}[t]
 \centering
@@ -236,10 +236,10 @@ We also ran the publisher in client mode against the LAPS relay with the shaper 
 \toprule
 Profile & Mode & Obj & p50 & p95 & KF p50/p95 & PSNR\_t\\
 \midrule
-loss10 & fifo & 325.5 & 944.8 & 3819.6 & n/a & 81.63\\
-loss10 & kf-2000 & 326.5 & 576.7 & 1804.3 & 415.9/611.3 & 80.49\\
-loss20 & fifo & 97.1 & 1975.1 & 4726.2 & n/a & 40.18\\
-loss20 & kf-2000 & 96.3 & 1023.0 & 2010.8 & 1222.5/1775.2 & 39.11\\
+loss10 & fifo & 304.2 & 1019.3 & 4285.8 & n/a & 82.37\\
+loss10 & kf-2000 & 302.3 & 591.4 & 1833.5 & 665.3/1219.6 & 77.79\\
+loss20 & fifo & 75.4 & 2521.4 & 4921.8 & n/a & 37.46\\
+loss20 & kf-2000 & 68.8 & 1094.3 & 3978.8 & 3451.4/5634.3 & 33.99\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -255,18 +255,13 @@ loss20 & kf-2000 & 96.3 & 1023.0 & 2010.8 & 1222.5/1775.2 & 39.11\\
 
 \textbf{Uniform-TTL baseline.} A deadline-like uniform policy sets TTL=2000\,ms for all objects
 (fifo mode with \texttt{--i-ttl 2000 --pb-ttl 2000}, $n=20$). It reduces latency substantially
-(loss10 fifo 1010.4/4063.4\,ms to uniform 806.8/1977.2\,ms), but also drops keyframes: loss10
-keyframe p95 is 1977.2\,ms for uniform vs 629.5\,ms for keyframe-aware (667.7/1938.3\,ms,
-PSNR\_t 79.71 vs 79.98). Under loss20, uniform yields 1336.0/2243.4\,ms, PSNR\_t 38.58, and
-92.8 objects vs keyframe-aware 1074.2/2367.5\,ms, PSNR\_t 41.07, and 104.5 objects. Thus
-keyframe-aware TTL preserves keyframes and quality better than a uniform deadline.
+(loss10 fifo 1004.2/4346.7\,ms to uniform 739.1/1945.9\,ms), but also drops keyframes: loss10 keyframe p95 is 1945.9\,ms for uniform vs 1296.6\,ms for keyframe-aware (631.3/1939.6\,ms, PSNR\_t 77.21 vs 77.56; fifo 81.48). Under loss20, uniform yields 1539.6/2468.4\,ms, PSNR\_t 33.62, and 64.3 objects vs keyframe-aware 1250.5/4070.5\,ms, PSNR\_t 34.26, and 75.3 objects. Uniform is lower in overall latency/objects but sacrifices keyframes and quality; keyframe-aware TTL preserves more objects and keyframes.
 
 \textbf{Adaptive TTL.} We further prototype a feedback-driven TTL: the publisher samples QUIC
 metrics (\texttt{srtt\_us}, \texttt{tx\_in\_transit\_bytes}/\texttt{tx\_cwin\_bytes}) every
 500\,ms and computes a smoothed pressure EWMA; P/B TTL is
 $\mathrm{clamp}(3200 - 2200\cdot\text{pressure} - \text{RTT penalty}, 1000, 3000)$\,ms while
-keyframes keep 5000\,ms. Table~\ref{tab:adaptive} shows it improves over fixed ttl2000 at
-similar PSNR\_t (loss10 p50/p95 562.9/1390.1\,ms, loss20 987.7/2004.0\,ms).
+keyframes keep 5000\,ms. Table~\ref{tab:adaptive} shows it improves over fixed ttl2000 at similar PSNR\_t (loss10 p50/p95 558.4/1431.7\,ms with PSNR\_t 75.25; loss20 1094.0/3389.0\,ms with PSNR\_t 35.69).
 
 \begin{table}[t]
 \centering
@@ -278,12 +273,12 @@ similar PSNR\_t (loss10 p50/p95 562.9/1390.1\,ms, loss20 987.7/2004.0\,ms).
 \toprule
 Profile & Mode & Obj & p50 & p95 & KF p95 & PSNR\_t\\
 \midrule
-loss10 & fifo & 328.4 & 958.9 & 3797.1 & n/a & 82.17\\
-loss10 & ttl2000 & 318.8 & 700.3 & 1949.9 & 632.7 & 79.11\\
-loss10 & adaptive & 320.3 & 562.9 & 1390.1 & 571.0 & 79.21\\
-loss20 & fifo & 99.3 & 2157.3 & 5185.8 & n/a & 41.17\\
-loss20 & ttl2000 & 99.2 & 1113.8 & 2314.9 & 2153.2 & 40.00\\
-loss20 & adaptive & 100.1 & 987.7 & 2004.0 & 1765.6 & 39.72\\
+loss10 & fifo & 303.6 & 1037.4 & 4262.1 & n/a & 83.74\\
+loss10 & ttl2000 & 298.8 & 641.5 & 1938.7 & 1395.6 & 77.36\\
+loss10 & adaptive & 291.7 & 558.4 & 1431.7 & 1070.5 & 75.25\\
+loss20 & fifo & 71.2 & 2993.6 & 5379.4 & n/a & 36.50\\
+loss20 & ttl2000 & 68.8 & 1256.2 & 4550.4 & 6740.1 & 32.63\\
+loss20 & adaptive & 77.5 & 1094.0 & 3389.0 & 4835.4 & 35.69\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -341,16 +336,9 @@ TTL according to bitrate/content and add drop-fraction caps or more stable queue
 
 \textbf{Multi-subscriber heterogeneous links.} One publisher serves two subscribers through
 separate shapers (one receiver per link; $n=10$, DUR=15\,s). With the mixed loss10+bw1 pair,
-keyframe scheduling reduces the loss10 receiver from 1078.1/4059.3\,ms to 710.6/1957.2\,ms and
-the bw1 receiver from 2259.3/5034.2\,ms to 1050.3/2168.6\,ms; PSNR\_t changes are $-3.36$ and
-$-1.33$\,dB. With the mixed loss10+loss20 pair, reductions are 889.8/4006.9\,ms to
-695.3/1969.5\,ms (loss10, $-1.28$\,dB) and 2064.1/5113.5\,ms to 1071.5/2284.6\,ms (loss20,
-$-1.65$\,dB). Both subscribers benefit simultaneously; no receiver is starved by the policy.
+keyframe scheduling reduces the loss10 receiver from 1130.4/4314.8\,ms to 551.2/1914.5\,ms and the bw1 receiver from 2665.2/5080.1\,ms to 1054.9/2193.0\,ms; PSNR\_t changes are $-5.49$ and $-3.10$\,dB. With the mixed loss10+loss20 pair, reductions are 1282.4/4524.0\,ms to 674.6/1956.5\,ms (loss10, $-5.65$\,dB) and 2760.2/5562.2\,ms to 1103.0/3911.2\,ms (loss20, $-0.86$\,dB). Both subscribers benefit simultaneously; no receiver is starved by the policy.
 
-\textbf{Relay n=50 replication.} Repeating the patched relay experiment with $n=50$ gives
-loss10 fifo 1005.4/3912.5\,ms to keyframe 648.5/1861.4\,ms (PSNR\_t 81.51 to 80.02) and loss20
-2077.5/4886.1\,ms to 1014.9/2090.5\,ms (PSNR\_t 39.53 to 39.65), consistent with the $n=20$
-results.
+\textbf{Relay n=50 replication.} Repeating the patched relay experiment with $n=50$ gives loss10 fifo 960.6/4160.0\,ms to keyframe 588.3/1833.3\,ms (PSNR\_t 82.03 to 77.03) and loss20 2506.7/5004.6\,ms to 1107.9/4152.7\,ms (PSNR\_t 37.68 to 33.77), consistent with the $n=20$ results.
 
 \subsection{Kernel Netem Validation and End-to-End HLS/WebRTC Comparison}
 
@@ -379,31 +367,23 @@ the real Linux kernel protocol stack and drop/queue path rather than a WAN deplo
 \toprule
 Profile & Path & Mode & Obj & p50 & p95 & PSNR\_t\\
 \midrule
-loss10 & direct & fifo & 357.5 & 99.4 & 192.2 & 99.0\\
-loss10 & direct & keyframe & 357.5 & 85.4 & 153.7 & 99.0\\
-loss10 & relay & fifo & 357.3 & 87.9 & 161.1 & 99.0\\
-loss10 & relay & keyframe & 357.3 & 82.1 & 160.0 & 99.0\\
-loss20 & direct & fifo & 169.7 & 1476.8 & 4648.2 & 63.2\\
-loss20 & direct & keyframe & 191.8 & 669.7 & 1975.2 & 65.2\\
-loss20 & relay & fifo & 178.3 & 1219.9 & 4515.6 & 64.2\\
-loss20 & relay & keyframe & 180.9 & 730.9 & 1959.0 & 62.4\\
-bw1 & direct & fifo & 154.9 & 2031.5 & 4909.7 & 59.4\\
-bw1 & direct & keyframe & 157.1 & 906.7 & 2129.1 & 57.0\\
-bw1 & relay & fifo & 154.8 & 2012.1 & 4847.3 & 59.0\\
-bw1 & relay & keyframe & 157.2 & 909.5 & 2109.1 & 56.9\\
+loss10 & direct & fifo & 357.2 & 133.8 & 414.3 & 99.0\\
+loss10 & direct & keyframe & 356.5 & 126.3 & 609.5 & 99.0\\
+loss10 & relay & fifo & 357.5 & 138.9 & 579.3 & 99.0\\
+loss10 & relay & keyframe & 358.3 & 113.7 & 454.6 & 99.0\\
+loss20 & direct & fifo & 156.2 & 1560.0 & 4565.2 & 60.5\\
+loss20 & direct & keyframe & 165.9 & 783.8 & 2034.3 & 60.1\\
+loss20 & relay & fifo & 155.7 & 1622.0 & 4592.1 & 59.5\\
+loss20 & relay & keyframe & 162.9 & 686.9 & 2024.5 & 60.4\\
+bw1 & direct & fifo & 135.2 & 2434.9 & 4963.4 & 54.6\\
+bw1 & direct & keyframe & 134.9 & 1007.4 & 2172.9 & 53.0\\
+bw1 & relay & fifo & 135.1 & 2426.3 & 4872.2 & 54.3\\
+bw1 & relay & keyframe & 134.4 & 998.3 & 2144.3 & 52.7\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Under kernel netem, isolated 10\% random loss is recovered quickly by QUIC retransmission and
-the queue does not build sustained backlog, so the keyframe gain at loss10 is small (p50/p95
-$-14.1\%/-20.0\%$ direct, $-6.6\%/-0.7\%$ relay; absolute latency 82 to 99\,ms). At loss20,
-direct p50/p95 drop by 54.7\%/57.5\% and relay by 40.1\%/56.6\%; at bw1, direct drops by
-55.4\%/56.6\% and relay by 54.8\%/56.5\%. PSNR\_t is unchanged at loss10, changes by
-$+2.0/-1.8$\,dB at loss20, and drops by 2.4/2.1\,dB at bw1, while effective fps decreases
-slightly under congestion (about 15.0 to 14.0\,fps). Compared with the user-space shaper, the
-kernel netem absolute latencies are lower and the loss10 gain narrows, but the loss20 and bw1
-gains are reproduced on both direct and relay paths.
+Under kernel netem, isolated 10\% random loss is recovered quickly by QUIC retransmission and the queue does not build sustained backlog, so the keyframe impact at loss10 is limited and even degrades p95 (p50/p95 $-5.6\%/+47.1\%$ direct, $-18.1\%/-21.5\%$ relay; absolute latency 114 to 139\,ms). At loss20, direct p50/p95 drop by 49.8\%/55.4\% and relay by 57.6\%/55.9\%; at bw1, direct drops by 58.6\%/56.2\% and relay by 58.9\%/56.0\%. PSNR\_t stays 99.0\,dB at loss10, changes by $-0.4/+0.9$\,dB at loss20, and drops by 1.6/1.6\,dB at bw1; the loss20 and bw1 gains are reproduced on both direct and relay paths, while loss10 p95 is unstable under real-content random loss.
 
 \begin{table}[t]
 \centering
@@ -415,35 +395,23 @@ gains are reproduced on both direct and relay paths.
 \toprule
 Profile & Scheme & p50 & p95 & eff fps & Freeze & PSNR\_t\\
 \midrule
-loss10 & LL-HLS & 5804.9 & 7777.2 & 27.3 & 0.089 & 92.0\\
-loss10 & WebRTC & 109.0 & 145.1 & 30.0 & 0.000 & 99.0\\
-loss10 & MoQ KF direct & 85.4 & 153.7 & 30.0 & 0.000 & 99.0\\
-loss10 & MoQ KF relay & 82.1 & 160.0 & 30.0 & 0.000 & 99.0\\
-loss20 & LL-HLS & 12433.4 & 15501.6 & 10.6 & 0.648 & 47.7\\
-loss20 & WebRTC & 162.9 & 203.4 & 30.0 & 0.000 & 99.0\\
-loss20 & MoQ KF direct & 669.7 & 1975.2 & 17.2 & 0.428 & 65.2\\
-loss20 & MoQ KF relay & 730.9 & 1959.0 & 16.1 & 0.463 & 62.4\\
-bw1 & LL-HLS & 7049.0 & 9895.1 & 24.2 & 0.193 & 83.9\\
-bw1 & WebRTC & 4016.9 & 6922.8 & 12.7 & 0.577 & 53.3\\
-bw1 & MoQ KF direct & 906.7 & 2129.1 & 14.0 & 0.533 & 57.0\\
-bw1 & MoQ KF relay & 909.5 & 2109.1 & 14.0 & 0.533 & 56.9\\
+loss10 & LL-HLS & 6920.2 & 8112.6 & 27.6 & 0.081 & 92.6\\
+loss10 & WebRTC & 105.5 & 146.1 & 30.0 & 0.000 & 99.0\\
+loss10 & MoQ KF direct & 126.3 & 609.5 & 30.0 & 0.000 & 99.0\\
+loss10 & MoQ KF relay & 113.7 & 454.6 & 30.0 & 0.000 & 99.0\\
+loss20 & LL-HLS & 14298.3 & 18748.5 & 15.3 & 0.491 & 56.4\\
+loss20 & WebRTC & 161.0 & 208.4 & 30.0 & 0.000 & 99.0\\
+loss20 & MoQ KF direct & 783.8 & 2034.3 & 15.4 & 0.486 & 60.1\\
+loss20 & MoQ KF relay & 686.9 & 2024.5 & 15.6 & 0.481 & 60.4\\
+bw1 & LL-HLS & 8059.8 & 10283.3 & 20.6 & 0.312 & 72.7\\
+bw1 & WebRTC & 4094.6 & 5843.7 & 9.8 & 0.672 & 41.6\\
+bw1 & MoQ KF direct & 1007.4 & 2172.9 & 12.6 & 0.581 & 53.0\\
+bw1 & MoQ KF relay & 998.3 & 2144.3 & 12.5 & 0.582 & 52.7\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The end-to-end results expose different operating regions. Low-latency HLS runs over TCP and
-segment requests; under weak links retransmissions and segment buffering push p50 to
-5.8 to 12.4\,s in all three profiles, with only 10.6 effective fps, freeze fraction 0.648, and
-PSNR\_t 47.7\,dB at loss20. WebRTC relies on NACK and fast retransmission and performs best
-under isolated loss (loss10/loss20 p50 109.0/162.9\,ms, 30\,fps, PSNR\_t 99.0\,dB), but without
-bitrate adaptation its sender queue grows under the 1\,Mbit/s limit: p50/p95 rise to
-4016.9/6922.8\,ms, effective fps drops to 12.7, and PSNR\_t drops to 53.3\,dB. Keyframe-aware
-MoQ is close to WebRTC at loss10 with a lower p50, and achieves the lowest latency at bw1
-(about 907/2129\,ms), at the cost of 0.533 freeze fraction and 57.0\,dB PSNR\_t from expiring
-P/B objects. At loss20, WebRTC's retransmission latency (162.9/203.4\,ms) is clearly better
-than the current libquicr/picoquic stack (669.7/1975.2\,ms), indicating that its QUIC loss
-recovery and congestion response remain conservative and could benefit from selective
-retransmission or more aggressive recovery. Overall, the proposed scheduling clearly improves
+The end-to-end results expose different operating regions. Low-latency HLS runs over TCP and segment requests; under weak links retransmissions and segment buffering push p50 to 6.9 to 14.3\,s in all three profiles, with only 15.3 effective fps, freeze fraction 0.491, and PSNR\_t 56.4\,dB at loss20. WebRTC relies on NACK and fast retransmission and performs best under isolated loss (loss10/loss20 p50 105.5/161.0\,ms, 30\,fps, PSNR\_t 99.0\,dB), but without bitrate adaptation its sender queue grows under the 1\,Mbit/s limit: p50/p95 rise to 4094.6/5843.7\,ms, effective fps drops to 9.8, and PSNR\_t drops to 41.6\,dB. Keyframe-aware MoQ at loss10 gives p50 126.3\,ms (direct)/113.7\,ms (relay) and p95 609.5/454.6\,ms, close to WebRTC but with higher p95; at bw1 it achieves the lowest latency (about 998/2144\,ms), at the cost of 0.582 freeze fraction and 52.7\,dB PSNR\_t from expiring P/B objects. At loss20, WebRTC's retransmission latency (161.0/208.4\,ms) is clearly better than the current libquicr/picoquic stack (686.9/2024.5\,ms), indicating that its QUIC loss recovery and congestion response remain conservative and could benefit from selective retransmission or more aggressive recovery. Overall, the proposed scheduling clearly improves
 MoQ over fifo and outperforms HLS and WebRTC under a bandwidth bottleneck, while trading
 controllable quality and smoothness for latency.
 
@@ -458,7 +426,7 @@ controllable quality and smoothness for latency.
 \textbf{Relay and datagram}: stock LAPS does not propagate per-object TTL/priority; our experimental patch maps subgroup priority to a relay TTL and recovers gains, but a wire-level representation is still needed. \texttt{TrackMode::kDatagram} (QUIC datagrams~\cite{rfc9221}) with picoquic has \texttt{max\_datagram\_frame\_size = 1280} and libquicr implements no fragmentation, so 17 KB keyframe objects cannot go directly over datagrams.
 
 \section{Conclusion and Future Work}
-We proposed and implemented a keyframe-aware object scheduling scheme for the sender side of MoQ: Subgroup separation plus per-object TTL expiry for P/B frames. Experiments on libquicr/picoquic in direct mode with $n=20$ per setting show clear mean tail-latency reductions under weak networks (loss10 p95 $-51\%$, loss20 $-57\%$, bw1 $-57\%$), with a tunable latency-quality tradeoff; ablation indicates TTL expiry is the main lever. We also report that stock libquicr does not honor object-level priority in transport scheduling, and stock LAPS does not propagate per-object TTL/priority, which cancels relay-mode gains. With an experimental priority-based propagation patch, relay mode recovers direct-mode reductions at $n=20$ (loss10 p50 $-39\%$ / p95 $-53\%$, loss20 p50 $-48\%$ / p95 $-57\%$, PSNR\_t $-1.14/-1.07$ dB); an $n=50$ replication is consistent. An adaptive TTL controller based on sampled QUIC metrics further lowers loss10/loss20 p95 to 1390.1/2004.0\,ms, and 1080p real-sequence multi-bitrate and multi-subscriber experiments confirm the latency reductions, with larger freeze/PSNR\_t cost on the real 2\,Mbps loss10 pair. Kernel tc netem validation further shows that loss20/bw1 gains are reproduced on direct and relay paths, while loss10 shifts to lower absolute latency with a smaller gain; end-to-end comparisons against low-latency HLS and WebRTC show that keyframe-aware MoQ has the lowest latency under the 1\,Mbps limit but trails WebRTC's fast retransmission under isolated 20\% loss and trades freeze/PSNR\_t. Future work: (1) make libquicr honor object-level priority in transport queues beyond the prototype patch; (2) define a standards-track representation or explicit mapping of TTL/priority across MoQ relays (LAPS); (3) integrate adaptive TTL with full congestion-control state and selective retransmission; (4) evaluate public-network deployment where UDP is reachable.
+We proposed and implemented a keyframe-aware object scheduling scheme for the sender side of MoQ: Subgroup separation plus per-object TTL expiry for P/B frames. Experiments on libquicr/picoquic in direct mode with $n=20$ per setting (real 640$\times$360 video) show mean latency reductions under weak networks (loss10 p50/p95 $-36.9\%/-54.7\%$, loss20 $-53.3\%/-16.1\%$, bw1 $-60.2\%/-55.7\%$) with a tunable latency-quality tradeoff of about 3--6 dB PSNR\_t loss; ablation indicates TTL expiry is the main lever. We also report that stock libquicr does not honor object-level priority in transport scheduling, and stock LAPS does not propagate per-object TTL/priority, which cancels relay-mode gains. With an experimental priority-based propagation patch, relay mode recovers substantial reductions at $n=20$ (loss10 p50 $-42.0\%$ / p95 $-57.2\%$, loss20 p50 $-56.6\%$ / p95 $-19.2\%$, PSNR\_t $-4.58/-3.47$ dB); an $n=50$ replication is consistent. An adaptive TTL controller based on sampled QUIC metrics yields loss10/loss20 p95 of 1431.7/3389.0\,ms, and 1080p real-sequence multi-bitrate and multi-subscriber experiments confirm the latency reductions, with larger freeze/PSNR\_t costs on real content. Kernel tc netem validation further shows that loss20/bw1 gains are reproduced on direct and relay paths, while loss10 shifts to lower absolute latency with a smaller gain; end-to-end comparisons against low-latency HLS and WebRTC show that keyframe-aware MoQ has the lowest latency under the 1\,Mbps limit but trails WebRTC's fast retransmission under isolated 20\% loss and trades freeze/PSNR\_t. Future work: (1) make libquicr honor object-level priority in transport queues beyond the prototype patch; (2) define a standards-track representation or explicit mapping of TTL/priority across MoQ relays (LAPS); (3) integrate adaptive TTL with full congestion-control state and selective retransmission; (4) evaluate public-network deployment where UDP is reachable.
 
 \bibliographystyle{IEEEtran}
 \bibliography{refs}

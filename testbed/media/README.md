@@ -17,3 +17,10 @@ collection at `https://media.xiph.org/video/derf/`. They are research-use sequen
 keep `DERF_NTIA_HDTV_Readme.txt` with any copied or derived work and acknowledge
 NTIA/ITS ownership. The study converts the 4:2:2 YUV originals to yuv420p and encodes
 them with libx264 CBR at 2/4/8 Mbps (GOP=30, no B-frames, `aud=1`).
+
+## 640x360 main clip
+
+The main 640x360 experiment clip is a real sequence: NTIA/ITS HDTV **Aspen**
+downscaled to 640x360 (30 fps, 570 frames/19 s, yuv420p, libx264 CBR 2 Mbps,
+GOP=30, no B-frames, `aud=1`). The same research-use terms apply; see
+`DERF_NTIA_HDTV_Readme.txt`.

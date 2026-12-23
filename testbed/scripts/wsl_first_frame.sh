@@ -16,15 +16,12 @@ BCAST=cam1.hang
 
 mkdir -p "$MEDIA" "$DATA"
 
-echo "== 1) Generate test video (skip if already present) =="
+echo "== 1) Check real test video =="
+# The experiment suite uses a real 640x360 NTIA/ITS Aspen clip; synthetic
+# testsrc2 generation has been removed. Place a real source at $MEDIA/test.mp4.
 if [ ! -s "$MEDIA/test.mp4" ]; then
-  docker run --rm -v "$MEDIA:/media" "$TESTBED" \
-    ffmpeg -hide_banner -loglevel error -y \
-    -f lavfi -i testsrc2=size=640x360:rate=30 -t 20 \
-    -c:v libx264 -preset ultrafast -tune zerolatency -g 30 \
-    -x264-params slices=1:aud=1 \
-    -f mp4 -movflags frag_keyframe+empty_moov+default_base_moof \
-    /media/test.mp4
+  echo "missing real source video: $MEDIA/test.mp4 (see testbed/media/README.md)" >&2
+  exit 1
 fi
 ls -lh "$MEDIA/test.mp4"
 

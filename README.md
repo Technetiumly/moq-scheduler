@@ -11,29 +11,32 @@ time queue drops stale P/B objects instead of letting them block keyframes.
 
 | Profile | Mode | Objects | p50 (ms) | p95 (ms) | Keyframe p50/p95 (ms) | PSNR_t |
 | --- | --- | --- | --- | --- | --- | --- |
-| loss10 (10% loss) | fifo | 328.1 | 1018.9 | 3950.4 | n/a | 82.59 |
-| loss10 | keyframe + pb-ttl=2000 | 320.5 | 627.5 | 1943.2 | 476.0 / 630.6 | 79.62 |
-| loss20 (20% loss) | fifo | 97.1 | 2136.2 | 5275.3 | n/a | 40.75 |
-| loss20 | keyframe + pb-ttl=2000 | 104.2 | 1067.7 | 2293.5 | 1440.4 / 2050.8 | 40.93 |
-| bw1 (1 Mbps) | fifo | 199.5 | 2281.2 | 5039.6 | n/a | 60.01 |
-| bw1 | keyframe + pb-ttl=2000 | 200.1 | 1044.3 | 2173.9 | 741.0 / 845.2 | 57.55 |
+| loss10 (10% loss) | fifo | 301.5 | 1027.9 | 4264.5 | n/a | 83.56 |
+| loss10 | keyframe + pb-ttl=2000 | 302.4 | 649.1 | 1930.8 | 720.6 / 1349.5 | 78.28 |
+| loss20 (20% loss) | fifo | 76.2 | 2590.6 | 5357.5 | n/a | 37.66 |
+| loss20 | keyframe + pb-ttl=2000 | 69.5 | 1208.5 | 4492.3 | 3960.9 / 6381.4 | 32.98 |
+| bw1 (1 Mbps) | fifo | 173.9 | 2717.7 | 5061.8 | n/a | 57.09 |
+| bw1 | keyframe + pb-ttl=2000 | 169.4 | 1080.8 | 2241.3 | 1239.8 / 1900.9 | 53.98 |
 
 Ablation shows the overall latency gain comes mainly from TTL-expiry dropping (splitting
-Subgroups/priorities alone yields no overall p95 improvement). A TTL sweep traces a
-latency-quality tradeoff (`pb-ttl` around 2000-2500 ms); PSNR loss varies across batches
-(about 1.0-3.0 dB on loss10), so the interval is an empirical tradeoff rather than a strict
+Subgroups/priorities alone yields no overall p95 improvement). The real 640x360 clip is
+Aspen downscaled from the NTIA/ITS HDTV set (2 Mbps CBR, GOP=30, no B-frames, AUD). A TTL
+sweep on loss10 traces a latency-quality tradeoff: ttl1000 gives the lowest p95 (1031.5 ms,
+-75.8%) at -9.89 dB PSNR_t, ttl2000/2500 give 5.9-6.7 dB loss, and ttl5000 is quality-first
+(+1.34 dB but p95 only -3.6%); the interval is an empirical tradeoff rather than a strict
 2 dB guarantee. We further integrated the LAPS relay and found that its relay-to-subscriber
 hop does not inherit per-object TTL/priority by default, which largely cancels the relay-mode
 benefit. The patches in `testbed/cpp/patches/` add experimental priority/TTL propagation
-(`LAPS_RELAY_TTL_POLICY=1`); with them, relay mode recovers direct-mode gains at n=20
-(loss10 p50 -39% / p95 -53%, loss20 p50 -48% / p95 -57%, PSNR_t -1.14/-1.07 dB); an n=50
-replication is consistent (loss10 p95 -52%, loss20 p95 -57%).
+(`LAPS_RELAY_TTL_POLICY=1`); with them, relay mode recovers substantial gains at n=20
+(loss10 p50 -42.0% / p95 -57.2%, loss20 p50 -56.6% / p95 -19.2%, PSNR_t -4.58/-3.47 dB); an
+n=50 replication is consistent (loss10 p50 -38.8%, loss20 p50 -55.8%).
 
 Additional evaluations in `testbed/results/`:
 - **Uniform-TTL baseline** (all objects TTL=2000 ms): reduces latency but drops keyframes
-  (loss10 keyframe p95 1977 ms vs 630 ms for keyframe-aware) and is worse in loss20 quality/objects.
+  (loss10 keyframe p95 1945.9 ms vs 1296.6 ms for keyframe-aware) and yields fewer objects
+  under loss20 (64.3 vs 75.3).
 - **Adaptive TTL** (`--adaptive-ttl`, QUIC RTT and in-transit/cwnd feedback): loss10 p50/p95
-  562.9/1390.1 ms, loss20 987.7/2004.0 ms, PSNR_t 79.21/39.72.
+  558.4/1431.7 ms (PSNR_t 75.25), loss20 1094.0/3389.0 ms (PSNR_t 35.69).
 - **1080p real-sequence multi-bitrate** (NTIA/ITS Aspen 2/4/8 Mbps and RedKayak 4 Mbps, n=10):
   with the stable `ttl1000` configuration, p50 drops 52-77% and p95 drops 33-77% across
   loss10/bw2; PSNR_t changes are -9.94 to -1.27 dB with small variance and no bimodal
@@ -45,10 +48,11 @@ Additional evaluations in `testbed/results/`:
   improve simultaneously with no starvation.
 - **Kernel tc netem validation and HLS/WebRTC comparison** (`testbed/e2e/`, n=10, DUR=12 s):
   on a Linux veth/netns stack, keyframe scheduling reproduces the gains at loss20 (direct
-  p50/p95 -55%/-58%, relay -40%/-57%) and bw1 (-55%/-57%, relay -55%/-56%); loss10 has lower
-  absolute latency and a smaller gain. Under the same netem, LL-HLS has 5.8-12.4 s p50 latency;
-  WebRTC handles isolated loss well (109/163 ms p50) but degrades at 1 Mbps (4017/6923 ms p50/p95);
-  keyframe-aware MoQ has the lowest bw1 latency (about 907/2129 ms) while trading freeze/PSNR_t.
+  p50/p95 -49.8%/-55.4%, relay -57.6%/-55.9%) and bw1 (direct -58.6%/-56.2%, relay
+  -58.9%/-56.0%); loss10 p95 is unstable under real-content random loss. Under the same netem,
+  LL-HLS has 6.9-14.3 s p50 latency; WebRTC handles isolated loss well (105/161 ms p50) but
+  degrades at 1 Mbps (4095/5844 ms p50/p95); keyframe-aware MoQ has the lowest bw1 latency
+  (about 1000/2160 ms) while trading freeze/PSNR_t.
 
 ## Repository layout
 

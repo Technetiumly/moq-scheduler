@@ -68,43 +68,38 @@ metrics; `kf` denotes subgroup-0 objects (I frames in keyframe modes).
 
 | Profile | Mode | Objects | p50 | p95 | Keyframe p50/p95 | eff_fps | Freeze | PSNR_t | SSIM_t |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| loss10 | fifo | 328.1 | 1018.9 ms | 3950.4 ms | n/a | 23.68 | 0.211 | 82.59 | 0.9767 |
-| loss10 | **keyframe(ttl2000)** | 320.5 | **627.5 ms** | **1943.2 ms** | 476.0 / 630.6 ms | 22.58 | 0.247 | 79.62 | 0.9726 |
-| loss20 | fifo | 97.1 | 2136.2 ms | 5275.3 ms | n/a | 7.86 | 0.738 | 40.75 | 0.9144 |
-| loss20 | **keyframe(ttl2000)** | 104.2 | **1067.7 ms** | **2293.5 ms** | 1440.4 / 2050.8 ms | 7.90 | 0.737 | 40.93 | 0.9150 |
-| bw1 | fifo | 199.5 | 2281.2 ms | 5039.6 ms | n/a | 15.15 | 0.495 | 60.01 | 0.9421 |
-| bw1 | **keyframe(ttl2000)** | 200.1 | **1044.3 ms** | **2173.9 ms** | 741.0 / 845.2 ms | 14.18 | 0.527 | 57.55 | 0.9399 |
+| loss10 | fifo | 301.5 | 1027.9 ms | 4264.5 ms | n/a | 24.33 | 0.189 | 83.56 | 0.8943 |
+| loss10 | **keyframe(ttl2000)** | 302.4 | **649.1 ms** | **1930.8 ms** | 720.6 / 1349.5 ms | 22.12 | 0.263 | 78.28 | 0.8887 |
+| loss20 | fifo | 76.2 | 2590.6 ms | 5357.5 ms | n/a | 7.04 | 0.765 | 37.66 | 0.6311 |
+| loss20 | **keyframe(ttl2000)** | 69.5 | **1208.5 ms** | **4492.3 ms** | 3960.9 / 6381.4 ms | 5.74 | 0.817 | 32.98 | 0.5770 |
+| bw1 | fifo | 173.9 | 2717.7 ms | 5061.8 ms | n/a | 14.34 | 0.522 | 57.09 | 0.7293 |
+| bw1 | **keyframe(ttl2000)** | 169.4 | **1080.8 ms** | **2241.3 ms** | 1239.8 / 1900.9 ms | 12.83 | 0.572 | 53.98 | 0.7500 |
 
-Mean latency drops: loss10 p50 -38% / p95 -51%, loss20 -50% / -57%, bw1 -54% / -57%; received
-object counts stay close to fifo (batch-dependent direction). Quality is batch-dependent:
-loss10 PSNR_t is -2.97 dB (std 3.9) in this batch and -1.32 dB in the sweep batch, bw1 -2.46 dB,
-loss20 +0.18 dB here and -1.66 dB in the sensitivity batch.
+Mean latency drops: loss10 p50 -36.9% / p95 -54.7%, loss20 -53.3% / -16.1%, bw1 -60.2% / -55.7%; received object counts stay close to fifo (loss20 69.5 vs 76.2). Loss20 p95 gain is small because the real-video keyframe p95 reaches 6381.4 ms. Real 640x360 video quality cost is larger: PSNR_t changes are -5.28/-3.11/-4.68 dB (std 3.5-4.8 dB), SSIM_t 0.8887/0.7500/0.5770.
 
 ### TTL sweep (loss10, n=20)
 
 | Mode | Objects | p50 | p95 | Keyframe p50/p95 | eff_fps | Freeze | PSNR_t | SSIM_t |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| fifo | 326.4 | 1156.3 ms | 4078.7 ms | n/a | 23.40 | 0.220 | 81.84 | 0.9758 |
-| keyframe ttl=1000 | 320.1 | 505.5 ms | 1041.6 ms | 376.1 / 516.2 ms | 22.30 | 0.257 | 78.87 | 0.9713 |
-| keyframe ttl=1500 | 321.8 | 582.1 ms | 1492.5 ms | 417.7 / 586.2 ms | 22.53 | 0.249 | 79.50 | 0.9725 |
-| keyframe ttl=2000 | 326.6 | 656.6 ms | 1945.9 ms | 463.5 / 631.0 ms | 22.92 | 0.236 | 80.52 | 0.9741 |
-| keyframe ttl=2500 | 327.7 | 690.0 ms | 2348.6 ms | 489.9 / 657.6 ms | 23.04 | 0.232 | 80.84 | 0.9747 |
-| keyframe ttl=3000 | 328.1 | 753.5 ms | 2727.1 ms | 516.0 / 706.0 ms | 23.09 | 0.230 | 80.99 | 0.9750 |
-| keyframe ttl=5000 | 323.6 | 877.1 ms | 4082.0 ms | 540.6 / 868.3 ms | 23.57 | 0.214 | 82.26 | 0.9760 |
+| fifo | 305.8 | 1041.3 ms | 4271.9 ms | n/a | 24.57 | 0.181 | 84.16 | 0.8972 |
+| keyframe ttl=1000 | 288.4 | 479.9 ms | 1031.5 ms | 634.4 / 966.9 ms | 20.62 | 0.313 | 74.27 | 0.8641 |
+| keyframe ttl=1500 | 300.7 | 545.4 ms | 1491.7 ms | 648.4 / 1176.1 ms | 21.91 | 0.270 | 77.72 | 0.8861 |
+| keyframe ttl=2000 | 299.9 | 614.4 ms | 1921.7 ms | 700.1 / 1299.8 ms | 21.88 | 0.271 | 77.49 | 0.8767 |
+| keyframe ttl=2500 | 297.7 | 682.0 ms | 2375.2 ms | 759.2 / 1453.5 ms | 22.17 | 0.261 | 78.30 | 0.8831 |
+| keyframe ttl=3000 | 297.2 | 808.3 ms | 2825.2 ms | 851.3 / 1628.8 ms | 22.29 | 0.257 | 78.64 | 0.8861 |
+| keyframe ttl=5000 | 311.9 | 752.4 ms | 4116.8 ms | 778.6 / 1578.1 ms | 24.99 | 0.167 | 85.50 | 0.9104 |
 
-Shorter TTL trades quality for latency. In this batch `pb-ttl` 2000-2500 ms loses 1.0-1.3 dB
-PSNR_t; a second n=20 batch with ttl2000 shows 3.0 dB loss, so the interval is an empirical
-tradeoff rather than a strict 2 dB guarantee.
+Shorter TTL trades quality for latency. Relative to fifo (84.16 dB), PSNR_t changes are -9.89, -6.44, -6.67, -5.86, -5.52, +1.34 dB for ttl 1000/1500/2000/2500/3000/5000. On real content, pb-ttl 2000-2500 ms reduces p95 by 44-49% with 5.9-6.7 dB loss; ttl1000 gives the lowest p95 (-76%) at a larger cost, while ttl5000 is quality-first (p95 only -3.6%).
 
 ### Ablation (loss10, n=20)
 
 | Mode | Objects | p50 | p95 | Keyframe p50/p95 | eff_fps | Freeze | PSNR_t | SSIM_t |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| fifo | 332.8 | 987.4 ms | 3769.2 ms | n/a | 23.76 | 0.208 | 82.78 | 0.9771 |
-| prio (priority + subgroup only) | 325.9 | 880.4 ms | 3982.2 ms | 544.5 / 879.8 ms | 23.43 | 0.219 | 81.91 | 0.9757 |
-| ttl (500 ms TTL only) | 308.9 | 377.6 ms | 598.0 ms | n/a | 21.39 | 0.287 | 76.48 | 0.9679 |
-| keyframe (prio + 500 ms) | 313.6 | 342.0 ms | 599.3 ms | 337.9 / 484.8 ms | 21.70 | 0.277 | 77.27 | 0.9687 |
-| keyframe + pb-ttl=2000 | 327.6 | 651.0 ms | 1957.2 ms | 459.1 / 608.7 ms | 23.00 | 0.233 | 80.74 | 0.9745 |
+| fifo | 309.1 | 832.9 ms | 4289.0 ms | n/a | 24.65 | 0.178 | 84.47 | 0.9050 |
+| prio (priority + subgroup only) | 303.4 | 901.5 ms | 4298.4 ms | 863.0 / 1542.4 ms | 24.47 | 0.184 | 84.10 | 0.8996 |
+| ttl (500 ms TTL only) | 274.9 | 396.3 ms | 622.2 ms | n/a | 19.06 | 0.365 | 69.54 | 0.8105 |
+| keyframe (prio + 500 ms) | 289.4 | 326.3 ms | 618.0 ms | 495.9 / 797.4 ms | 20.28 | 0.325 | 73.04 | 0.8477 |
+| keyframe + pb-ttl=2000 | 300.8 | 652.2 ms | 1951.5 ms | 708.3 / 1343.9 ms | 21.99 | 0.267 | 77.89 | 0.8840 |
 
 The overall latency gain comes mainly from TTL-expiry dropping; `prio` alone does not improve
 overall p95 (its mean is within batch standard deviation of fifo).
@@ -113,13 +108,13 @@ overall p95 (its mean is within batch standard deviation of fifo).
 
 | Mode | Objects | p50 | p95 | Keyframe p50/p95 | eff_fps | Freeze | PSNR_t | SSIM_t |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| fifo | 101.7 | 2154.2 ms | 5243.3 ms | n/a | 8.16 | 0.728 | 41.54 | 0.9154 |
-| keyframe ttl=1000 | 93.0 | 816.7 ms | 1639.1 ms | 1020.3 / 1689.2 ms | 6.85 | 0.773 | 38.15 | 0.9114 |
-| **keyframe ttl=2000** | 98.3 | **1127.1 ms** | **2322.3 ms** | 1512.3 / 2121.5 ms | 7.51 | 0.750 | 39.88 | 0.9133 |
-| keyframe ttl=3000 | 97.5 | 1448.6 ms | 3342.1 ms | 2063.1 / 2765.3 ms | 7.87 | 0.738 | 40.76 | 0.9147 |
-| keyframe prio=64, ttl=1000 | 93.5 | 820.1 ms | 1388.2 ms | 1047.0 / 1462.5 ms | 6.87 | 0.771 | 38.28 | 0.9116 |
+| fifo | 67.3 | 3034.3 ms | 5516.1 ms | n/a | 6.18 | 0.794 | 35.53 | 0.6233 |
+| keyframe ttl=1000 | 63.3 | 866.3 ms | 3479.8 ms | 2899.7 / 4306.2 ms | 5.18 | 0.836 | 32.52 | 0.6136 |
+| **keyframe ttl=2000** | 74.2 | **1192.8 ms** | **4389.1 ms** | 3935.3 / 6494.4 ms | 6.18 | 0.801 | 34.55 | 0.5903 |
+| keyframe ttl=3000 | 73.8 | 1564.1 ms | 4829.7 ms | 4655.4 / 8110.6 ms | 6.02 | 0.810 | 33.37 | 0.5749 |
+| keyframe prio=64, ttl=1000 | 65.8 | 837.9 ms | 3473.1 ms | 2929.6 / 4231.4 ms | 5.39 | 0.829 | 32.99 | 0.6122 |
 
-Under loss20, `pb-ttl=2000` remains the most balanced: p50 -48%, p95 -56%, PSNR_t -1.66 dB.
+Under loss20, real-video keyframe-tail latency narrows the p95 gain: ttl2000 gives p50 -60.7%, p95 -20.4%, PSNR_t -0.98 dB with objects close to fifo (74.2 vs 67.3); ttl1000 gives lower latency (p50 -71.5%, p95 -36.9%) but PSNR_t -3.01 dB.
 
 ### Earlier n=8 batches (DUR=15)
 
@@ -147,17 +142,14 @@ A uniform-TTL baseline sets TTL=2000 ms for all objects (`ttl` mode with
 
 | Profile | Mode | Objects | p50 (ms) | p95 (ms) | Keyframe p95 (ms) | PSNR_t |
 | --- | --- | --- | --- | --- | --- | --- |
-| loss10 | fifo | 328.4 | 958.9 | 3797.1 | n/a | 82.17 |
-| loss10 | keyframe(ttl2000) | 318.8 | 700.3 | 1949.9 | 632.7 | 79.11 |
-| loss10 | adaptive | 320.3 | 562.9 | 1390.1 | 571.0 | 79.21 |
-| loss20 | fifo | 99.3 | 2157.3 | 5185.8 | n/a | 41.17 |
-| loss20 | keyframe(ttl2000) | 99.2 | 1113.8 | 2314.9 | 2153.2 | 40.00 |
-| loss20 | adaptive | 100.1 | 987.7 | 2004.0 | 1765.6 | 39.72 |
+| loss10 | fifo | 303.6 | 1037.4 | 4262.1 | n/a | 83.74 |
+| loss10 | keyframe(ttl2000) | 298.8 | 641.5 | 1938.7 | 1395.6 | 77.36 |
+| loss10 | adaptive | 291.7 | 558.4 | 1431.7 | 1070.5 | 75.25 |
+| loss20 | fifo | 71.2 | 2993.6 | 5379.4 | n/a | 36.50 |
+| loss20 | keyframe(ttl2000) | 68.8 | 1256.2 | 4550.4 | 6740.1 | 32.63 |
+| loss20 | adaptive | 77.5 | 1094.0 | 3389.0 | 4835.4 | 35.69 |
 
-Separate uniform-TTL batch (n=20): loss10 uniform p50/p95 806.8/1977.2 ms, PSNR_t 79.98,
-keyframe p95 1977.2 ms vs keyframe-aware 667.7/1938.3 ms, PSNR_t 79.71, keyframe p95 629.5 ms;
-loss20 uniform 1336.0/2243.4 ms, PSNR_t 38.58, 92.8 objects vs keyframe-aware 1074.2/2367.5 ms,
-PSNR_t 41.07, 104.5 objects.
+Separate uniform-TTL batch (n=20): loss10 uniform p50/p95 739.1/1945.9 ms, PSNR_t 77.56 (fifo 81.48), keyframe p95 1945.9 ms vs keyframe-aware 631.3/1939.6 ms, PSNR_t 77.21, keyframe p95 1296.6 ms; loss20 uniform 1539.6/2468.4 ms, PSNR_t 33.62, 64.3 objects vs keyframe-aware 1250.5/4070.5 ms, PSNR_t 34.26, 75.3 objects.
 
 ## 1080p real-sequence multi-bitrate (n=10, DUR=15 s)
 
@@ -192,11 +184,7 @@ drop-fraction caps or more stable queue feedback.
 ## Multi-subscriber heterogeneous links (n=10, DUR=15 s)
 
 `server_multisub_matrix.py` runs one publisher and two subscribers with independent shapers
-and private ports per lane. With loss10+bw1, keyframe scheduling reduces loss10
-1078.1/4059.3 -> 710.6/1957.2 ms and bw1 2259.3/5034.2 -> 1050.3/2168.6 ms (PSNR_t -3.36/-1.33 dB).
-With loss10+loss20, reductions are 889.8/4006.9 -> 695.3/1969.5 ms and
-2064.1/5113.5 -> 1071.5/2284.6 ms (PSNR_t -1.28/-1.65 dB). Both subscribers benefit
-simultaneously.
+and private ports per lane. With loss10+bw1, keyframe scheduling reduces loss10 1130.4/4314.8 -> 551.2/1914.5 ms and bw1 2665.2/5080.1 -> 1054.9/2193.0 ms (PSNR_t -5.49/-3.10 dB). With loss10+loss20, reductions are 1282.4/4524.0 -> 674.6/1956.5 ms and 2760.2/5562.2 -> 1103.0/3911.2 ms (PSNR_t -5.65/-0.86 dB). Both subscribers benefit simultaneously.
 
 ## LAPS relay mode
 
@@ -212,10 +200,10 @@ The TTL lever is therefore lost in relay mode:
 
 | Profile | Mode | n | Objects | p50 | p95 | Keyframe p50/p95 |
 | --- | --- | --- | --- | --- | --- | --- |
-| loss10 | fifo | 8 | 316.2 | 1085.0 ms | 4219.9 ms | n/a |
-| loss10 | keyframe | 8 | 313.6 | 973.8 ms | 4065.6 ms | 546.2 / 950.6 ms |
-| loss20 | fifo | 5 | 95.6 | 1916.4 ms | 5288.5 ms | n/a |
-| loss20 | keyframe | 5 | 99.4 | 1712.6 ms | 5238.4 ms | 2828.8 / 3905.1 ms |
+| loss10 | fifo | 8 | 294.0 | 809.7 ms | 4206.1 ms | n/a |
+| loss10 | keyframe | 8 | 294.0 | 735.6 ms | 4102.9 ms | 830.8 / 1782.5 ms |
+| loss20 | fifo | 5 | 76.2 | 2680.2 ms | 4982.2 ms | n/a |
+| loss20 | keyframe | 5 | 82.8 | 1579.6 ms | 5466.7 ms | 3935.4 / 8720.2 ms |
 
 Setting LAPS `-t/--object_ttl 2000` triggers `TTL is greater than max duration` because
 `time_queue_max_duration = object_ttl * 2` falls below the outgoing default TTL.
@@ -229,16 +217,12 @@ the relay default (`LAPS_RELAY_TTL_POLICY=0`) for a fair baseline.
 
 | Profile | Mode | n | Objects | p50 | p95 | Keyframe p50/p95 | eff_fps | Freeze | PSNR_t | SSIM_t |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| loss10 | fifo | 20 | 325.5 | 944.8 ms | 3819.6 ms | n/a | 23.32 | 0.223 | 81.63 | 0.9754 |
-| loss10 | **keyframe(ttl2000)** | 20 | 326.5 | **576.7 ms** | **1804.3 ms** | 415.9 / 611.3 ms | 22.92 | 0.236 | 80.49 | 0.9738 |
-| loss20 | fifo | 20 | 97.1 | 1975.1 ms | 4726.2 ms | n/a | 7.63 | 0.746 | 40.18 | 0.9136 |
-| loss20 | **keyframe(ttl2000)** | 20 | 96.3 | **1023.0 ms** | **2010.8 ms** | 1222.5 / 1775.2 ms | 7.20 | 0.760 | 39.11 | 0.9125 |
+| loss10 | fifo | 20 | 304.2 | 1019.3 ms | 4285.8 ms | n/a | 23.88 | 0.204 | 82.37 | 0.8914 |
+| loss10 | **keyframe(ttl2000)** | 20 | 302.3 | **591.4 ms** | **1833.5 ms** | 665.3 / 1219.6 ms | 22.02 | 0.266 | 77.79 | 0.8757 |
+| loss20 | fifo | 20 | 75.4 | 2521.4 ms | 4921.8 ms | n/a | 7.00 | 0.767 | 37.46 | 0.6221 |
+| loss20 | **keyframe(ttl2000)** | 20 | 68.8 | **1094.3 ms** | **3978.8 ms** | 3451.4 / 5634.3 ms | 5.82 | 0.811 | 33.99 | 0.6002 |
 
-With propagation, relay mode recovers direct-mode gains: loss10 p50 -39% / p95 -53%, loss20
-p50 -48% / p95 -57%, with PSNR_t changes of -1.14 dB and -1.07 dB respectively and object
-counts close to fifo. An n=50 replication (`summary_relay_patched_n50.csv`, PSNR in
-`psnr_summary_extra.csv`) gives loss10 1005.4/3912.5 -> 648.5/1861.4 ms (PSNR_t 81.51 -> 80.02)
-and loss20 2077.5/4886.1 -> 1014.9/2090.5 ms (PSNR_t 39.53 -> 39.65).
+With propagation, relay mode recovers substantial gains: loss10 p50 -42.0% / p95 -57.2% (PSNR_t 82.37 -> 77.79, -4.58 dB), loss20 p50 -56.6% / p95 -19.2% (PSNR_t 37.46 -> 33.99, -3.47 dB); object counts stay close to fifo and the loss20 p95 gain is limited by the real-video keyframe tail. An n=50 replication (`summary_relay_patched_n50.csv`, PSNR in `psnr_summary_extra.csv`) gives loss10 960.6/4160.0 -> 588.3/1833.3 ms (PSNR_t 82.03 -> 77.03) and loss20 2506.7/5004.6 -> 1107.9/4152.7 ms (PSNR_t 37.68 -> 33.77).
 
 Note: this mapping is experimental because MoQ draft-18 does not carry a per-object TTL field
 on the wire; a standards-track solution would carry or explicitly map TTL/priority across hops.
@@ -250,7 +234,5 @@ moq-fabric) can be reused via `-DCPM_..._SOURCE` CMake overrides.
 
 `testbed/e2e/` contains the Linux veth/network-namespace runner with `tc netem` downlink
 shaping, the `/root/kf-moq` direct/relay runs (`run_moq_netem.py`), and the MediaMTX LL-HLS /
-WebRTC end-to-end runners (`run_e2e_matrix.py`). Under kernel netem, loss20 and bw1 reproduce
-the keyframe gains on both direct and relay paths (loss20 direct/relay p95 -57%/-57%, bw1
-direct/relay p95 -57%/-56%); loss10 has much lower absolute latency and a smaller gain.
+WebRTC end-to-end runners (`run_e2e_matrix.py`). Under kernel netem, loss20 and bw1 reproduce the keyframe gains on both direct and relay paths (loss20 direct/relay p50 -49.8%/-57.6%, p95 -55.4%/-55.9%; bw1 direct/relay p50 -58.6%/-58.9%, p95 -56.2%/-56.0%); loss10 p95 is unstable under real-content random loss.
 See `testbed/e2e/README.md` for the exact profiles, script usage and results.

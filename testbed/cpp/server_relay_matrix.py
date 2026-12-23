@@ -133,7 +133,7 @@ def run_one(cfg, lane, job):
     sub_rc = -1
     try:
         env = os.environ.copy()
-        env["LAPS_RELAY_TTL_POLICY"] = "0" if mode == "fifo" else "1"
+        env["LAPS_RELAY_TTL_POLICY"] = "0" if (mode == "fifo" or cfg.get("stock")) else "1"
         relay = subprocess.Popen(
             [cfg["relay"],
              "--bind_ip", "127.0.0.1", "--port", str(relay_port),
@@ -242,6 +242,8 @@ def main():
     ap.add_argument("--name", default="video")
     ap.add_argument("--base-port", type=int, default=36000)
     ap.add_argument("--retries", type=int, default=1)
+    ap.add_argument("--stock", action="store_true")
+    ap.add_argument("--base-peer-port", type=int, default=37000)
     args = ap.parse_args()
 
     shaper = os.path.expanduser("~/moq_bundle/bin/moq-shaper")
@@ -261,7 +263,8 @@ def main():
         "tag": args.tag, "outdir": args.outdir, "bin": args.bin, "media": args.media,
         "relay": args.relay, "relay_cert": args.relay_cert, "relay_key": args.relay_key,
         "ns": args.ns, "name": args.name, "dur": args.dur, "extra": args.extra,
-        "base_port": args.base_port, "retries": args.retries,
+        "base_port": args.base_port, "base_peer_port": args.base_peer_port,
+        "retries": args.retries, "stock": args.stock,
     }
     csv_path = os.path.join(args.outdir, "summary_{}.csv".format(args.tag))
     with open(csv_path, "w", newline="") as f:

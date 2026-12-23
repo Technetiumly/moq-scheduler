@@ -7,7 +7,7 @@ this repository. This directory keeps only summary CSVs for the paper and reprod
 
 | File | Description |
 | --- | --- |
-| `summary_final_n20.csv` | Direct mode, 16-way parallel: loss10 / loss20 / bw1 x `fifo` / `keyframe(pb-ttl=2000)`, n=20 each, DUR=15 |
+| `summary_final_n20.csv` | Direct mode, real 640x360 Aspen clip (2 Mbps CBR), 16-way parallel: loss10 / loss20 / bw1 x `fifo` / `keyframe(pb-ttl=2000)`, n=20 each, DUR=15 |
 | `summary_sweep_ttl_loss10.csv` | Direct mode: loss10 `pb-ttl` in {1000,1500,2000,2500,3000,5000} plus fifo, n=20 |
 | `summary_ablation_loss10.csv` | Direct mode: loss10 ablation `fifo / prio / ttl / keyframe500 / keyframe2000`, n=20 |
 | `summary_sensitivity_loss20.csv` | Direct mode: loss20 sensitivity `fifo / ttl1000 / ttl2000 / ttl3000 / prio64+ttl1000`, n=20 |
@@ -23,7 +23,6 @@ this repository. This directory keeps only summary CSVs for the paper and reprod
 | `summary_seq_redkayak_4M_ttl1k.csv` | 1080p real NTIA/ITS RedKayak 4 Mbps, loss10 x `ttl1000`, n=10, DUR=15 |
 | `summary_seq_aspen_2M.csv` / `_4M.csv` / `_8M.csv`, `summary_seq_redkayak_4M.csv` | Same real sequences with `keyframe(ttl2000)` comparison batch (bimodal on Aspen 2M loss10) |
 | `summary_seq_aspen_2M_ttl.csv` | 1080p Aspen 2 Mbps loss10 TTL sweep: `fifo`, `ttl1000..5000`, `adaptive`, n=10, DUR=15 |
-| `summary_seq_testsrc2_*.csv`, `summary_seq_mandelbrot_4M.csv` | Archived synthetic 1080p sequences (replaced by Aspen/RedKayak) |
 | `summary_multisub_loss10_bw1.csv` / `summary_multisub_loss10_loss20.csv` | Multi-subscriber mixed links (two subscribers per publisher), n=10, DUR=15 |
 | `psnr_summary_extra.csv` | Freeze-aware PSNR/SSIM summaries for the extra batches above (including multi-subscriber) |
 | `summary_e2e_netem_n10.csv` | Kernel tc netem (n=10, DUR=12 s): LL-HLS / WebRTC per-frame latency, effective fps, freeze fraction, PSNR_t |

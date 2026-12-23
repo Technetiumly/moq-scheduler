@@ -154,7 +154,7 @@ def fig_ablation():
     a2.set_xticks(x, labels, fontsize=8)
     a2.set_ylabel("timeline PSNR (dB)")
     a2.set_title("(b) quality, loss10 (n=20)")
-    a2.set_ylim(70, 85)
+    a2.set_ylim(65, 87)
     fig.tight_layout()
     save(fig, "fig_ablation")
 

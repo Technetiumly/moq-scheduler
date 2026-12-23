@@ -13,7 +13,7 @@ inside the client namespace. Publisher and relay/server processes run in the roo
 | loss20 | `delay 60ms 15ms loss 20% reorder 3% 50%` |
 | bw1 | `rate 1mbit delay 50ms 10ms loss 1% reorder 1% 50%` |
 
-All runs use the 640x360 H.264 clip at 30 fps, DUR=12 s, n=10 per setting.
+All runs use the real 640x360 H.264 clip (NTIA/ITS Aspen downscaled, 2 Mbps CBR) at 30 fps, DUR=12 s, n=10 per setting.
 
 ## Files
 
@@ -62,33 +62,34 @@ MoQ scheduling (p50/p95 ms; PSNR\_t dB):
 
 | Profile | Path | fifo | keyframe(ttl2000) |
 | --- | --- | --- | --- |
-| loss10 | direct | 99.4 / 192.2 (99.0) | 85.4 / 153.7 (99.0) |
-| loss10 | relay | 87.9 / 161.1 (99.0) | 82.1 / 160.0 (99.0) |
-| loss20 | direct | 1476.8 / 4648.2 (63.2) | 669.7 / 1975.2 (65.2) |
-| loss20 | relay | 1219.9 / 4515.6 (64.2) | 730.9 / 1959.0 (62.4) |
-| bw1 | direct | 2031.5 / 4909.7 (59.4) | 906.7 / 2129.1 (57.0) |
-| bw1 | relay | 2012.1 / 4847.3 (59.0) | 909.5 / 2109.1 (56.9) |
+| loss10 | direct | 133.8 / 414.3 (99.0) | 126.3 / 609.5 (99.0) |
+| loss10 | relay | 138.9 / 579.3 (99.0) | 113.7 / 454.6 (99.0) |
+| loss20 | direct | 1560.0 / 4565.2 (60.5) | 783.8 / 2034.3 (60.1) |
+| loss20 | relay | 1622.0 / 4592.1 (59.5) | 686.9 / 2024.5 (60.4) |
+| bw1 | direct | 2434.9 / 4963.4 (54.6) | 1007.4 / 2172.9 (53.0) |
+| bw1 | relay | 2426.3 / 4872.2 (54.3) | 998.3 / 2144.3 (52.7) |
 
 End-to-end comparison (p50/p95 ms, effective fps, freeze fraction, PSNR\_t dB):
 
 | Profile | Scheme | p50 / p95 | eff fps | freeze | PSNR\_t |
 | --- | --- | --- | --- | --- | --- |
-| loss10 | LL-HLS | 5804.9 / 7777.2 | 27.3 | 0.089 | 92.0 |
-| loss10 | WebRTC | 109.0 / 145.1 | 30.0 | 0.000 | 99.0 |
-| loss10 | MoQ keyframe direct | 85.4 / 153.7 | 30.0 | 0.000 | 99.0 |
-| loss10 | MoQ keyframe relay | 82.1 / 160.0 | 30.0 | 0.000 | 99.0 |
-| loss20 | LL-HLS | 12433.4 / 15501.6 | 10.6 | 0.648 | 47.7 |
-| loss20 | WebRTC | 162.9 / 203.4 | 30.0 | 0.000 | 99.0 |
-| loss20 | MoQ keyframe direct | 669.7 / 1975.2 | 17.2 | 0.428 | 65.2 |
-| loss20 | MoQ keyframe relay | 730.9 / 1959.0 | 16.1 | 0.463 | 62.4 |
-| bw1 | LL-HLS | 7049.0 / 9895.1 | 24.2 | 0.193 | 83.9 |
-| bw1 | WebRTC | 4016.9 / 6922.8 | 12.7 | 0.577 | 53.3 |
-| bw1 | MoQ keyframe direct | 906.7 / 2129.1 | 14.0 | 0.533 | 57.0 |
-| bw1 | MoQ keyframe relay | 909.5 / 2109.1 | 14.0 | 0.533 | 56.9 |
+| loss10 | LL-HLS | 6920.2 / 8112.6 | 27.6 | 0.081 | 92.6 |
+| loss10 | WebRTC | 105.5 / 146.1 | 30.0 | 0.000 | 99.0 |
+| loss10 | MoQ keyframe direct | 126.3 / 609.5 | 30.0 | 0.000 | 99.0 |
+| loss10 | MoQ keyframe relay | 113.7 / 454.6 | 30.0 | 0.000 | 99.0 |
+| loss20 | LL-HLS | 14298.3 / 18748.5 | 15.3 | 0.491 | 56.4 |
+| loss20 | WebRTC | 161.0 / 208.4 | 30.0 | 0.000 | 99.0 |
+| loss20 | MoQ keyframe direct | 783.8 / 2034.3 | 15.4 | 0.486 | 60.1 |
+| loss20 | MoQ keyframe relay | 686.9 / 2024.5 | 15.6 | 0.481 | 60.4 |
+| bw1 | LL-HLS | 8059.8 / 10283.3 | 20.6 | 0.312 | 72.7 |
+| bw1 | WebRTC | 4094.6 / 5843.7 | 9.8 | 0.672 | 41.6 |
+| bw1 | MoQ keyframe direct | 1007.4 / 2172.9 | 12.6 | 0.581 | 53.0 |
+| bw1 | MoQ keyframe relay | 998.3 / 2144.3 | 12.5 | 0.582 | 52.7 |
 
-Under kernel netem, the loss20/bw1 gains are reproduced on both direct and relay paths;
-loss10 absolute latency is much lower than with the user-space shaper and the keyframe gain
-narrows. LL-HLS pays high TCP/segment latency under every weak profile; WebRTC performs best
+Under kernel netem, the loss20/bw1 gains are reproduced on both direct and relay paths
+(loss20 direct/relay p50 -49.8%/-57.6%, p95 -55.4%/-55.9%; bw1 direct/relay p50
+-58.6%/-58.9%, p95 -56.2%/-56.0%), while loss10 p95 is unstable under real-content random
+loss. LL-HLS pays high TCP/segment latency under every weak profile; WebRTC performs best
 under isolated random loss but degrades severely under the 1 Mbit/s limit; keyframe-aware MoQ
 has the lowest latency under the bandwidth bottleneck while trading freeze fraction and
 PSNR\_t.
