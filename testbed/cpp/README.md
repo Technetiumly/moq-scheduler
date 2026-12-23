@@ -12,7 +12,9 @@ frame-aware object scheduling under lossy/rate-limited networks.
 - `run_cpp_test.sh`: single test (optional `moq-shaper` impairment)
 - `compare_loss10.sh`: repeated `fifo` vs `keyframe` comparison
 - `run_relay_test.sh` / `compare_relay.sh`: LAPS relay mode (publisher -> relay -> [shaper] -> subscriber)
-- `server_matrix.py`: parallel runner for multi-core hosts (private port pair and run dir per lane)
+- `server_matrix.py`: parallel direct-mode runner for multi-core hosts (private port pair and run dir per lane)
+- `server_relay_matrix.py`: parallel relay-mode runner (private relay/shaper/peer ports per lane)
+- `patches/`: libquicr/LAPS patches for object-priority/TTL propagation in relay mode
 - `CMakeLists.txt`
 
 ## Policies
@@ -137,7 +139,13 @@ the tuned `pb-ttl=2000` configuration used in the n=20 experiments.
 
 `kf_publisher --relay moqt://127.0.0.1:33435` connects to a `Quicr/laps` relay; the shaper is
 placed on the relay-to-subscriber side (33436 -> 33435). Scripts: `run_relay_test.sh`,
-`compare_relay.sh`.
+`compare_relay.sh`; parallel server runner: `server_relay_matrix.py`.
+
+### Stock LAPS (no propagation patches, small-sample negative result)
+
+Stock LAPS creates an outgoing publish handler per subscriber with a fixed default TTL
+(`kDefaultObjectTtl=5000 ms`) and does not inherit the publisher's per-object `pb-ttl`/priority.
+The TTL lever is therefore lost in relay mode:
 
 | Profile | Mode | n | Objects | p50 | p95 | Keyframe p50/p95 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -146,12 +154,29 @@ placed on the relay-to-subscriber side (33436 -> 33435). Scripts: `run_relay_tes
 | loss20 | fifo | 5 | 95.6 | 1916.4 ms | 5288.5 ms | n/a |
 | loss20 | keyframe | 5 | 99.4 | 1712.6 ms | 5238.4 ms | 2828.8 / 3905.1 ms |
 
-Findings (small-sample trend, n=8/5): `subgroup_id` is preserved end to end, but LAPS creates
-an outgoing publish handler per subscriber with a fixed default TTL (`kDefaultObjectTtl=5000 ms`)
-and does not inherit the publisher's per-object `pb-ttl`/priority. The TTL lever is therefore
-lost in relay mode (loss10 overall p50 -10% / p95 -4%; loss20 essentially unchanged). Setting
-LAPS `-t/--object_ttl 2000` triggers `TTL is greater than max duration` because
+Setting LAPS `-t/--object_ttl 2000` triggers `TTL is greater than max duration` because
 `time_queue_max_duration = object_ttl * 2` falls below the outgoing default TTL.
+
+### Patched LAPS: object-priority/TTL propagation (n=20, server-parallel)
+
+`patches/` extends the libquicr send path to honor per-object `priority` and lets LAPS carry a
+policy TTL derived from subgroup priority (`priority <= 10`: 5000 ms; otherwise 2000 ms) when
+`LAPS_RELAY_TTL_POLICY=1`. `run_relay_test.sh` enables it for non-fifo modes and leaves fifo at
+the relay default (`LAPS_RELAY_TTL_POLICY=0`) for a fair baseline.
+
+| Profile | Mode | n | Objects | p50 | p95 | Keyframe p50/p95 | eff_fps | Freeze | PSNR_t | SSIM_t |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| loss10 | fifo | 20 | 325.5 | 944.8 ms | 3819.6 ms | n/a | 23.32 | 0.223 | 81.63 | 0.9754 |
+| loss10 | **keyframe(ttl2000)** | 20 | 326.5 | **576.7 ms** | **1804.3 ms** | 415.9 / 611.3 ms | 22.92 | 0.236 | 80.49 | 0.9738 |
+| loss20 | fifo | 20 | 97.1 | 1975.1 ms | 4726.2 ms | n/a | 7.63 | 0.746 | 40.18 | 0.9136 |
+| loss20 | **keyframe(ttl2000)** | 20 | 96.3 | **1023.0 ms** | **2010.8 ms** | 1222.5 / 1775.2 ms | 7.20 | 0.760 | 39.11 | 0.9125 |
+
+With propagation, relay mode recovers direct-mode gains: loss10 p50 -39% / p95 -53%, loss20
+p50 -48% / p95 -57%, with PSNR_t changes of -1.14 dB and -1.07 dB respectively and object
+counts close to fifo.
+
+Note: this mapping is experimental because MoQ draft-18 does not carry a per-object TTL field
+on the wire; a standards-track solution would carry or explicitly map TTL/priority across hops.
 
 Build note: LAPS pins libquicr `3665dbc`; local dependencies (picoquic/picotls/timeq/spdlog/
 moq-fabric) can be reused via `-DCPM_..._SOURCE` CMake overrides.

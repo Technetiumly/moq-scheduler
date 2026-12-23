@@ -1,0 +1,5 @@
+tag,group,n,eff_fps,eff_fps_sd,freeze,freeze_sd,psnr_t,psnr_t_sd,ssim_t,ssim_t_sd,psnr_freeze
+relay_patched_n20,loss10_fifo,20,23.32,1.8,0.2227,0.0601,81.63,4.72,0.9754,0.0068,21.03
+relay_patched_n20,loss10_keyframe,20,22.92,2.35,0.2361,0.0785,80.49,6.19,0.9738,0.0092,20.74
+relay_patched_n20,loss20_fifo,20,7.63,0.98,0.7456,0.0328,40.18,2.56,0.9136,0.0033,20.11
+relay_patched_n20,loss20_keyframe,20,7.2,0.68,0.76,0.0227,39.11,1.78,0.9125,0.0025,20.19

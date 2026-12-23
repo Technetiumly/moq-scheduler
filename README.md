@@ -23,8 +23,10 @@ Subgroups/priorities alone yields no overall p95 improvement). A TTL sweep trace
 latency-quality tradeoff (`pb-ttl` around 2000-2500 ms); PSNR loss varies across batches
 (about 1.0-3.0 dB on loss10), so the interval is an empirical tradeoff rather than a strict
 2 dB guarantee. We further integrated the LAPS relay and found that its relay-to-subscriber
-hop does not inherit per-object TTL/priority, which largely cancels the relay-mode benefit.
-These limitations are documented in the paper.
+hop does not inherit per-object TTL/priority by default, which largely cancels the relay-mode
+benefit. The patches in `testbed/cpp/patches/` add experimental priority/TTL propagation
+(`LAPS_RELAY_TTL_POLICY=1`); with them, relay mode recovers direct-mode gains at n=20
+(loss10 p50 -39% / p95 -53%, loss20 p50 -48% / p95 -57%, PSNR_t -1.14/-1.07 dB).
 
 ## Repository layout
 
@@ -94,10 +96,12 @@ committed.
 
 ## Status and limitations
 
-This repository validates a sender-side mechanism in direct mode, not a complete adaptive
-relay-node scheduler. Known limitations: libquicr currently uses handler-level priority instead
-of per-object priority in its send path; the LAPS relay does not propagate per-object
-TTL/priority; evaluation uses a single 640x360 H.264 sequence and user-space shaping; no
+This repository validates a sender-side mechanism (and, with the experimental patches, an
+object-priority/TTL propagation scheme across a LAPS relay), not a complete adaptive relay-node
+scheduler. Known limitations: stock libquicr uses handler-level priority instead of per-object
+priority in its send path and stock LAPS does not propagate per-object TTL/priority; the relay
+TTL mapping is an experimental priority-based policy because MoQ draft-18 carries no per-object
+TTL on the wire; evaluation uses a single 640x360 H.264 sequence and user-space shaping; no
 HLS/WebRTC comparison yet; PSNR budget is not guaranteed across batches.
 
 ## License
