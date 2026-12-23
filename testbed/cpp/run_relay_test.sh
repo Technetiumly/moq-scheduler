@@ -38,8 +38,12 @@ pkill -f "moq-shaper --listen 127.0.0.1:${SHAPER_PORT}" 2>/dev/null || true
 pkill -f '/root/laps/build/src/lapsRelay' 2>/dev/null || true
 sleep 0.5
 
-"$RELAY" --bind_ip 127.0.0.1 --port "$RELAY_PORT" --cert "$RELAY_CERT" --key "$RELAY_KEY" \
-  ${RELAY_ARGS:-} > relay.log 2>&1 &
+if [ -z "${RELAY_TTL_POLICY:-}" ]; then
+  if [ "$MODE" = "fifo" ]; then RELAY_TTL_POLICY=0; else RELAY_TTL_POLICY=1; fi
+fi
+
+LAPS_RELAY_TTL_POLICY="$RELAY_TTL_POLICY" "$RELAY" --bind_ip 127.0.0.1 --port "$RELAY_PORT" \
+  --cert "$RELAY_CERT" --key "$RELAY_KEY" ${RELAY_ARGS:-} > relay.log 2>&1 &
 RELAY_PID=$!
 for _ in $(seq 1 80); do
   ss -lun 2>/dev/null | grep -q ":${RELAY_PORT} " && break

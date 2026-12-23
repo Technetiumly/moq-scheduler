@@ -1,0 +1,29 @@
+--- a/src/publish_track_handler.cpp
++++ b/src/publish_track_handler.cpp
+@@ -332,7 +332,7 @@
+                 messages::ObjectDatagram object;
+                 object.group_id = object_headers.group_id;
+                 object.object_id = object_headers.object_id;
+-                object.priority = GetPublisherPriority();
++                object.priority = object_headers.priority.value_or(GetPublisherPriority());
+                 object.track_alias = GetTrackAlias().value();
+                 object.extensions = object_headers.extensions;
+                 object.immutable_extensions = object_headers.immutable_extensions;
+@@ -353,7 +353,7 @@
+                         subgroup_hdr.subgroup_id = object_headers.subgroup_id;
+                     }
+ 
+-                    subgroup_hdr.publisher_priority = GetPublisherPriority();
++                    subgroup_hdr.publisher_priority = object_headers.priority.value_or(GetPublisherPriority());
+                     subgroup_hdr.track_alias = GetTrackAlias().value();
+                     object_msg_buffer_ << subgroup_hdr;
+                 }
+@@ -374,7 +374,7 @@
+           session->Enqueue(connection,
+                            stream,
+                            std::make_shared<std::vector<uint8_t>>(object_msg_buffer_.begin(), object_msg_buffer_.end()),
+-                           GetPublishObjectPriority(),
++                           object_headers.priority.value_or(GetPublishObjectPriority()),
+                            ttl,
+                            eflags);
+ 

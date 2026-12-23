@@ -1,0 +1,64 @@
+--- a/include/quicr/handlers/publish_track_handler.h
++++ b/include/quicr/handlers/publish_track_handler.h
+@@ -354,7 +354,9 @@
+         PublishObjectStatus ForwardPublishedData(bool is_new_stream,
+                                                  uint64_t group_id,
+                                                  uint64_t subgroup_id,
+-                                                 std::shared_ptr<const std::vector<uint8_t>> data);
++                                                 std::shared_ptr<const std::vector<uint8_t>> data,
++                                                 std::optional<uint32_t> ttl_ms = std::nullopt,
++                                                 std::optional<uint8_t> priority = std::nullopt);
+ 
+         /**
+          * @brief Ends the subgroup as completed or not.
+--- a/src/publish_track_handler.cpp
++++ b/src/publish_track_handler.cpp
+@@ -55,7 +55,9 @@
+       bool is_new_stream,
+       uint64_t group_id,
+       uint64_t subgroup_id,
+-      std::shared_ptr<const std::vector<uint8_t>> data)
++      std::shared_ptr<const std::vector<uint8_t>> data,
++      std::optional<uint32_t> ttl_ms,
++      std::optional<uint8_t> priority)
+     {
+         std::lock_guard lock(binding_operation_mutex_);
+ 
+@@ -149,7 +151,9 @@
+             }
+         }
+ 
+-        auto result = session->Enqueue(GetConnection(), stream, data, GetPublishObjectPriority(), default_ttl_, eflags);
++        const auto fwd_priority = priority.value_or(GetPublishObjectPriority());
++        const auto fwd_ttl = ttl_ms.value_or(default_ttl_);
++        auto result = session->Enqueue(GetConnection(), stream, data, fwd_priority, fwd_ttl, eflags);
+ 
+         if (!result) {
+             return PublishObjectStatus::kSubgroupClosed;
+@@ -298,7 +302,7 @@
+                 messages::ObjectDatagram object;
+                 object.group_id = object_headers.group_id;
+                 object.object_id = object_headers.object_id;
+-                object.priority = GetPublisherPriority();
++                object.priority = object_headers.priority.value_or(GetPublisherPriority());
+                 object.track_alias = GetTrackAlias().value();
+                 object.extensions = object_headers.extensions;
+                 object.immutable_extensions = object_headers.immutable_extensions;
+@@ -319,7 +323,7 @@
+                         subgroup_hdr.subgroup_id = object_headers.subgroup_id;
+                     }
+ 
+-                    subgroup_hdr.publisher_priority = GetPublisherPriority();
++                    subgroup_hdr.publisher_priority = object_headers.priority.value_or(GetPublisherPriority());
+                     subgroup_hdr.track_alias = GetTrackAlias().value();
+                     object_msg_buffer_ << subgroup_hdr;
+                 }
+@@ -340,7 +344,7 @@
+           session->Enqueue(GetConnection(),
+                            stream,
+                            std::make_shared<std::vector<uint8_t>>(object_msg_buffer_.begin(), object_msg_buffer_.end()),
+-                           GetPublishObjectPriority(),
++                           object_headers.priority.value_or(GetPublishObjectPriority()),
+                            ttl,
+                            eflags);
+ 
