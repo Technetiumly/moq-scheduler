@@ -37,7 +37,9 @@ Additional evaluations in `testbed/results/`:
 - **1080p real-sequence multi-bitrate** (NTIA/ITS Aspen 2/4/8 Mbps and RedKayak 4 Mbps, n=10):
   p50 reductions 47-63% and p95 reductions 17-57% across loss10/bw2; most PSNR_t changes are
   -5.68 to +0.79 dB, while Aspen 2 Mbps loss10 drops from 93.71 to 56.02 dB (freeze
-  0.068 -> 0.503), exposing a stronger latency-quality tradeoff on real high-motion content.
+  0.068 -> 0.503). A follow-up TTL sweep on Aspen 2 Mbps loss10 shows `ttl1000` is stable and
+  lowest-latency (269.7/955.0 ms, 84.95 dB), `ttl5000` preserves quality (392.8/3427.3 ms,
+  91.16 dB), and intermediate TTLs/`adaptive` are bimodal due to congestion-collapse runs.
 - **Multi-subscriber heterogeneous links** (loss10+bw1 and loss10+loss20, n=10): both receivers
   improve simultaneously with no starvation.
 - **Kernel tc netem validation and HLS/WebRTC comparison** (`testbed/e2e/`, n=10, DUR=12 s):

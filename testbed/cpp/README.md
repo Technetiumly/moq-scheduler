@@ -182,6 +182,13 @@ from 93.71 to 56.02 dB with freeze fraction rising from 0.068 to 0.503, i.e., re
 high-motion content under combined low bitrate and loss pays a larger quality/smoothness
 cost.
 
+A follow-up TTL sweep on Aspen 2M loss10 (`summary_seq_aspen_2M_ttl.csv`, n=10) shows that
+`ttl1000` is stable and lowest-latency (269.7/955.0 ms, PSNR_t 84.95 +- 3.90 dB, freeze
+0.177 +- 0.050), `ttl5000` preserves quality (392.8/3427.3 ms, 91.16 +- 3.57 dB, freeze
+0.103 +- 0.046), while `ttl1500`--`ttl3000` and `adaptive` are bimodal (some runs 82--90 dB,
+others 25--44 dB with freeze 0.64--0.85). Deployment should pick TTL by bitrate/content
+and add drop-fraction caps or more stable queue feedback.
+
 ## Multi-subscriber heterogeneous links (n=10, DUR=15 s)
 
 `server_multisub_matrix.py` runs one publisher and two subscribers with independent shapers
