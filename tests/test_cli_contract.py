@@ -30,6 +30,7 @@ class TestCliContract(unittest.TestCase):
             "testbed/cpp/server_multisub_matrix.py",
             "testbed/analysis/make_figures.py",
             "testbed/e2e/run_e2e_matrix.py",
+            "testbed/e2e/run_e2e_multisub.py",
             "testbed/e2e/run_moq_netem.py",
             "testbed/e2e/analyze_e2e.py",
             "testbed/e2e/analyze_moq_netem.py",

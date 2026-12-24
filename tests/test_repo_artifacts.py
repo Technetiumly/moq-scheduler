@@ -28,6 +28,7 @@ class TestRepositoryArtifacts(unittest.TestCase):
             "testbed/cpp/server_matrix.py",
             "testbed/cpp/patches",
             "testbed/e2e",
+            "testbed/e2e/run_e2e_multisub.py",
             "testbed/scripts",
             "testbed/scripts/make_test_media.py",
         ]
@@ -74,6 +75,9 @@ class TestRepositoryArtifacts(unittest.TestCase):
             "summary_e2e_netem_n10.csv",
             "summary_moq_netem_direct_n10.csv",
             "summary_moq_netem_relay_n10.csv",
+            "summary_e2e_1080p2M_n5.csv",
+            "summary_e2e_1080p4M_n5.csv",
+            "summary_e2e_1080p2M_multisub_n3.csv",
         ]
         results = ROOT / "testbed" / "results"
         missing = [name for name in documented if not (results / name).is_file()]

@@ -70,7 +70,7 @@ def main():
     src = raw[: n_src * W * H].reshape(n_src, H, W)
 
     runs = []
-    for path in sorted(glob.glob(os.path.join(args.root, "*", "*", "r*", "frames.csv"))):
+    for path in sorted(glob.glob(os.path.join(args.root, "**", "frames.csv"), recursive=True)):
         parts = path.split(os.sep)
         scheme = parts[-3]
         profile = parts[-4]

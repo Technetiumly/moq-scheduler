@@ -80,6 +80,13 @@ Additional evaluations in `testbed/results/`:
   LL-HLS has 6.9-14.3 s p50 latency; WebRTC handles isolated loss well (105/161 ms p50) but
   degrades at 1 Mbps (4095/5844 ms p50/p95); keyframe-aware MoQ has the lowest bw1 latency
   (about 1000/2160 ms) while trading freeze/PSNR_t.
+- **1080p and multi-subscriber LL-HLS/WebRTC** (`testbed/e2e/`, kernel netem, DUR=12 s):
+  on 1080p Aspen 2/4 Mbps, LL-HLS keeps multi-second p50 (5.42/10.83 s at loss10) while
+  WebRTC stays near-lossless under isolated loss10 (123/127 ms p50) but degrades once the
+  link is rate-limited (bw2: 1.34-3.33 s p50, PSNR_t 62.1/41.9); two subscribers on
+  independent links (loss10+bw1) preserve the same pattern (loss10 WebRTC 123/160 ms, bw1
+  WebRTC 5168/7693 ms, HLS ~7.1-7.4 s p50). These runs use rootless `unshare -Urmn` netns on
+  the shared server.
 
 ## Repository layout
 
@@ -160,7 +167,8 @@ priority in its send path and stock LAPS does not propagate per-object TTL/prior
 TTL mapping is an experimental priority-based policy because MoQ draft-18 carries no per-object
 TTL on the wire; evaluation includes user-space UDP shaping, Linux kernel tc netem validation,
 and LL-HLS/WebRTC baselines, but public-network QUIC deployment is blocked by inbound UDP
-restrictions on the test host; under kernel netem the loss20/bw1 gains reproduce while loss10
+restrictions on the test host (cross-network UDP probes to 34567/50000 time out; TCP/SSH
+works); under kernel netem the loss20/bw1 gains reproduce while loss10
 narrows, and WebRTC's retransmissions are faster than the current QUIC stack under isolated 20%
 loss; PSNR budget is not guaranteed across batches; GOP-level drop capping reduces but does
 not eliminate 1080p adaptive-TTL collapse runs, so `ttl1000` remains the most stable real-1080p

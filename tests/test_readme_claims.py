@@ -550,3 +550,37 @@ class TestKernelNetemAndE2eClaims(unittest.TestCase):
         self.assertLess(moq_p95, baseline_mean("bw1", "webrtc", "p95_ms"))
         self.assertLess(moq_p50, baseline_mean("bw1", "hls", "p50_ms"))
         self.assertLess(moq_p95, baseline_mean("bw1", "hls", "p95_ms"))
+
+    def test_e2e_1080p_2m_and_4m_claims(self):
+        def bm(rows, profile, scheme, field):
+            return mean(
+                float(r[field]) for r in rows
+                if r["profile"] == profile and r["scheme"] == scheme
+            )
+
+        _, rows2 = read_csv("summary_e2e_1080p2M_n5.csv")
+        self.assertAlmostEqual(bm(rows2, "loss10", "hls", "p50_ms"), 5415.8, delta=5.0)
+        self.assertAlmostEqual(bm(rows2, "loss10", "webrtc", "p50_ms"), 123.2, delta=1.0)
+        self.assertAlmostEqual(bm(rows2, "loss10", "webrtc", "p95_ms"), 163.5, delta=2.0)
+        self.assertGreater(bm(rows2, "bw2", "webrtc", "p50_ms"), 1300.0)
+        self.assertLess(bm(rows2, "bw2", "webrtc", "psnr_t"), 63.0)
+
+        _, rows4 = read_csv("summary_e2e_1080p4M_n5.csv")
+        self.assertAlmostEqual(bm(rows4, "loss10", "hls", "p50_ms"), 10281.6, delta=10.0)
+        self.assertAlmostEqual(bm(rows4, "loss10", "webrtc", "p50_ms"), 127.4, delta=2.0)
+        self.assertGreater(bm(rows4, "bw2", "webrtc", "p50_ms"), 3000.0)
+        self.assertLess(bm(rows4, "bw2", "webrtc", "psnr_t"), 45.0)
+
+    def test_e2e_1080p_multisub_claims(self):
+        _, rows = read_csv("summary_e2e_1080p2M_multisub_n3.csv")
+
+        def bm(profile, scheme, field):
+            return mean(
+                float(r[field]) for r in rows
+                if r["profile"] == profile and r["scheme"] == scheme
+            )
+
+        self.assertAlmostEqual(bm("loss10", "webrtc", "p50_ms"), 123.1, delta=2.0)
+        self.assertGreater(bm("bw1", "webrtc", "p50_ms"), 5000.0)
+        self.assertGreaterEqual(bm("loss10", "hls", "p50_ms"), 7000.0)
+        self.assertGreaterEqual(bm("loss10", "webrtc", "psnr_t"), 98.0)

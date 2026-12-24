@@ -21,6 +21,9 @@ ALTERNATE_SCHEMA_FILES = {
     "summary_e2e_netem_n10.csv",
     "summary_moq_netem_direct_n10.csv",
     "summary_moq_netem_relay_n10.csv",
+    "summary_e2e_1080p2M_n5.csv",
+    "summary_e2e_1080p4M_n5.csv",
+    "summary_e2e_1080p2M_multisub_n3.csv",
 }
 
 
@@ -309,6 +312,28 @@ class TestSummaryCsvContract(unittest.TestCase):
                 self.assertEqual(len({r["rep"] for r in group}), 10)
         for row in rows:
             self.assertLessEqual(float(row["p50_ms"]), float(row["p95_ms"]))
+
+    def test_e2e_1080p_and_multisub_coverage(self):
+        cases = {
+            "summary_e2e_1080p2M_n5.csv": (["loss10", "bw2"], 5),
+            "summary_e2e_1080p4M_n5.csv": (["loss10", "bw2"], 5),
+            "summary_e2e_1080p2M_multisub_n3.csv": (["loss10", "bw1"], 3),
+        }
+        for name, (profiles, reps) in cases.items():
+            with self.subTest(file=name):
+                fields, rows = read_csv(name)
+                for column in ["profile", "scheme", "rep", "p50_ms", "p95_ms",
+                               "fit_fps", "freeze", "psnr_t"]:
+                    self.assertIn(column, fields)
+                self.assertEqual({r["profile"] for r in rows}, set(profiles))
+                self.assertEqual({r["scheme"] for r in rows}, {"hls", "webrtc"})
+                for profile in profiles:
+                    for scheme in ["hls", "webrtc"]:
+                        group = [r for r in rows if r["profile"] == profile and r["scheme"] == scheme]
+                        self.assertEqual(len(group), reps, f"{name} {profile}/{scheme}")
+                        self.assertEqual(len({r["rep"] for r in group}), reps)
+                for row in rows:
+                    self.assertLessEqual(float(row["p50_ms"]), float(row["p95_ms"]))
 
 
 class TestPsnrSummaryContract(unittest.TestCase):

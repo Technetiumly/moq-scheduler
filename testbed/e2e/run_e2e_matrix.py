@@ -18,13 +18,19 @@ import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-H264 = "/root/hlsrtc/test.h264"
-PY_RTC = "/root/rtcenv/bin/python"
+H264 = os.environ.get("E2E_H264", "/root/hlsrtc/test.h264")
+PY_RTC = os.environ.get("E2E_PY", "/root/rtcenv/bin/python")
 PUB = os.path.join(HERE, "sei_pub.py")
 HLS_CLIENT = os.path.join(HERE, "hls_client.py")
 WEBRTC_CLIENT = os.path.join(HERE, "webrtc_client.py")
-WORK = "/root/hlsrtc"
-SRC_RAW = "/root/hlsrtc/src.gray"
+WORK = os.environ.get("E2E_WORK", "/root/hlsrtc")
+SRC_RAW = os.environ.get("E2E_SRC_RAW", "/root/hlsrtc/src.gray")
+MEDIAMTX = os.environ.get("E2E_MEDIAMTX", "mediamtx")
+# Unprivileged user-namespace mode (e.g. a server without root): the caller
+# runs this script inside `unshare -Urmn`, and each client namespace is held by
+# an `unshare -n sleep` process instead of `ip netns add`.
+ROOTLESS = os.environ.get("E2E_ROOTLESS") == "1"
+PUB_WAIT = float(os.environ.get("E2E_PUB_WAIT", "4.0"))
 
 PROFILES = {
     "clean": None,
@@ -48,28 +54,50 @@ def setup_lane(idx, profile):
     vc = f"vc{idx}"
     srv = f"10.20.{idx}.1"
     cli = f"10.20.{idx}.2"
-    sudo_run(["ip", "netns", "del", ns], check=False)
     sudo_run(["ip", "link", "del", vs], check=False)
-    sudo_run(["ip", "netns", "add", ns])
-    sudo_run(["ip", "link", "add", vs, "type", "veth", "peer", "name", vc])
-    sudo_run(["ip", "link", "set", vc, "netns", ns])
-    sudo_run(["ip", "addr", "add", f"{srv}/24", "dev", vs])
-    sudo_run(["ip", "link", "set", vs, "up"])
-    sudo_run(["ip", "netns", "exec", ns, "ip", "link", "set", "lo", "up"])
-    sudo_run(["ip", "netns", "exec", ns, "ip", "addr", "add", f"{cli}/24", "dev", vc])
-    sudo_run(["ip", "netns", "exec", ns, "ip", "link", "set", vc, "up"])
+    holder = None
+    if ROOTLESS:
+        holder = subprocess.Popen(["unshare", "-n", "sleep", "86400"],
+                                  start_new_session=True)
+        time.sleep(0.25)
+        netns = str(holder.pid)
+        sudo_run(["ip", "link", "add", vs, "type", "veth", "peer", "name", vc])
+        sudo_run(["ip", "link", "set", vc, "netns", netns])
+        sudo_run(["ip", "addr", "add", f"{srv}/24", "dev", vs])
+        sudo_run(["ip", "link", "set", vs, "up"])
+        sudo_run(["nsenter", "-t", netns, "-n", "ip", "link", "set", "lo", "up"])
+        sudo_run(["nsenter", "-t", netns, "-n", "ip", "addr", "add", f"{cli}/24", "dev", vc])
+        sudo_run(["nsenter", "-t", netns, "-n", "ip", "link", "set", vc, "up"])
+    else:
+        sudo_run(["ip", "netns", "del", ns], check=False)
+        sudo_run(["ip", "netns", "add", ns])
+        sudo_run(["ip", "link", "add", vs, "type", "veth", "peer", "name", vc])
+        sudo_run(["ip", "link", "set", vc, "netns", ns])
+        sudo_run(["ip", "addr", "add", f"{srv}/24", "dev", vs])
+        sudo_run(["ip", "link", "set", vs, "up"])
+        sudo_run(["ip", "netns", "exec", ns, "ip", "link", "set", "lo", "up"])
+        sudo_run(["ip", "netns", "exec", ns, "ip", "addr", "add", f"{cli}/24", "dev", vc])
+        sudo_run(["ip", "netns", "exec", ns, "ip", "link", "set", vc, "up"])
     q = PROFILES[profile]
     if q:
         sudo_run(["tc", "qdisc", "replace", "dev", vs, "root", "netem"] + q.split())
     else:
         sudo_run(["tc", "qdisc", "del", "dev", vs, "root"], check=False)
-    return {"ns": ns, "vs": vs, "srv": srv, "cli": cli}
+    return {"ns": ns, "holder": holder, "vs": vs, "srv": srv, "cli": cli}
+
+
+def ns_exec(lane, cmd):
+    if lane.get("holder") is not None:
+        return ["nsenter", "-t", str(lane["holder"].pid), "-n"] + list(cmd)
+    return ["ip", "netns", "exec", lane["ns"]] + list(cmd)
 
 
 def teardown_lane(lane):
-    ns = lane["ns"]
     vs = lane["vs"]
-    sudo_run(["ip", "netns", "del", ns], check=False)
+    if lane.get("holder") is not None:
+        kill_group(lane["holder"])
+    else:
+        sudo_run(["ip", "netns", "del", lane["ns"]], check=False)
     sudo_run(["ip", "link", "del", vs], check=False)
 
 
@@ -148,7 +176,7 @@ def run_lane(idx, profile, schemes, reps, duration, out_root):
     lane = setup_lane(idx, profile)
     cfg, ports = write_mtx_config(idx, profile)
     mtx_log = open(os.path.join(WORK, f"mtx_lane{idx}.log"), "w")
-    mtx = subprocess.Popen(["mediamtx", cfg], stdout=mtx_log, stderr=subprocess.STDOUT,
+    mtx = subprocess.Popen([MEDIAMTX, cfg], stdout=mtx_log, stderr=subprocess.STDOUT,
                            start_new_session=True)
     if not wait_port(ports["hls"]):
         mtx_log.close()
@@ -167,17 +195,17 @@ def run_lane(idx, profile, schemes, reps, duration, out_root):
                      "--rtmp", f"rtmp://127.0.0.1:{ports['rtmp']}/{path}",
                      "--duration", str(duration + 25)],
                     stdout=pub_log, stderr=subprocess.STDOUT, start_new_session=True)
-                time.sleep(4.0)
+                time.sleep(PUB_WAIT)
                 frames_csv = os.path.join(out_dir, "frames.csv")
                 if scheme == "hls":
                     url = f"http://{lane['srv']}:{ports['hls']}/{path}/index.m3u8"
                     wait_http_ok(url, timeout=10)
-                    ccmd = ["ip", "netns", "exec", lane["ns"], PY_RTC, HLS_CLIENT,
-                            "--url", url, "--duration", str(duration), "--out", frames_csv]
+                    ccmd = ns_exec(lane, [PY_RTC, HLS_CLIENT,
+                                          "--url", url, "--duration", str(duration), "--out", frames_csv])
                 else:
                     url = f"http://{lane['srv']}:{ports['webrtc']}/{path}/whep"
-                    ccmd = ["ip", "netns", "exec", lane["ns"], PY_RTC, WEBRTC_CLIENT,
-                            "--url", url, "--duration", str(duration), "--out", frames_csv]
+                    ccmd = ns_exec(lane, [PY_RTC, WEBRTC_CLIENT,
+                                          "--url", url, "--duration", str(duration), "--out", frames_csv])
                 cli_log_path = os.path.join(out_dir, "client.log")
                 with open(cli_log_path, "w") as cl:
                     try:

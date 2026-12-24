@@ -35,6 +35,9 @@ this repository. This directory keeps only summary CSVs for the paper and reprod
 | `summary_e2e_netem_n10.csv` | Kernel tc netem (n=10, DUR=12 s): LL-HLS / WebRTC per-frame latency, effective fps, freeze fraction, PSNR_t |
 | `summary_moq_netem_direct_n10.csv` | Kernel tc netem (n=10, DUR=12 s): direct MoQ fifo / keyframe(ttl2000) latency and PSNR_t |
 | `summary_moq_netem_relay_n10.csv` | Kernel tc netem (n=10, DUR=12 s): patched LAPS relay fifo / keyframe(ttl2000) latency and PSNR_t |
+| `summary_e2e_1080p2M_n5.csv` | Kernel tc netem 1080p Aspen 2 Mbps (n=5, DUR=12 s): LL-HLS / WebRTC loss10 and bw2 latency, fps, freeze, PSNR_t |
+| `summary_e2e_1080p4M_n5.csv` | Kernel tc netem 1080p Aspen 4 Mbps (n=5, DUR=12 s): LL-HLS / WebRTC loss10 and bw2 |
+| `summary_e2e_1080p2M_multisub_n3.csv` | Kernel tc netem 1080p Aspen 2 Mbps, two subscribers (loss10+bw1, n=3): LL-HLS / WebRTC per-subscriber metrics |
 
 ## Columns (`summary_*.csv`)
 
