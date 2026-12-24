@@ -178,6 +178,44 @@ objects, 97.73 dB; BBR keyframe 281.2/964.6 ms, 340.6 objects, 79.72 dB. CUBIC i
 intermediate; NewReno is worse. `fifo+C4` matches `fifo+BBR` (93.95 vs 94.02 dB), so the
 win comes from the scheduling/priority interaction under loss, not C4 alone.
 
+### Dependency-aware GOP-prefix budget (`--pb-prefix`, `--adaptive-prefix`)
+
+`--pb-prefix N` publishes only the first N P/B objects of every GOP (a contiguous, decodable
+prefix; `--pb-ttl` controls what happens to the surviving prefix). `--adaptive-prefix` instead
+chooses the prefix at each GOP boundary: it scans the encoded GOP and keeps the longest
+contiguous P/B prefix whose bytes fit in `margin * R_est * T_GOP` (`--prefix-margin`, default
+0.9), where `R_est` comes from the picoquic pacing rate reported in
+`ConnectionMetrics::quic.tx_rate_bps`. `--pb-prefix` is the first-GOP fallback.
+`--prefix-rate-quantile q` estimates `R_est` as the q-quantile of the last 12 pacing samples
+(default 0 = EWMA, which follows every loss-induced pacing dip). `--prefix-trace` records the
+per-GOP decision; `testbed/analysis/prefix_stats.py` summarizes it.
+
+640x360 n=20 (`summary_abudget_final_640_n20.csv`, `summary_abudget_sweep_bw1_n20.csv`,
+`summary_aquant_640_n20.csv`, `summary_aquant90_640_n20.csv`, PSNR in `psnr_summary_extra.csv`):
+- **bw1**: adaptive is a latency-quality knob. `adaptive(margin=1.0, ttl2000, C4)` gives
+  808.2/1838.3 ms, 172.9 objects, PSNR_t 53.11 dB vs `keyframe(ttl2000, C4)` 1066.2/2189.4 ms,
+  167.7 objects, 53.39 dB (p50 -24%, p95 -16%, -0.28 dB). With BBR and long TTL,
+  `adaptive(margin=1.0, ttl5000)` gives 764.4/1766.6 ms, PSNR_t 53.04 dB vs keyframe ttl2000
+  1064.6/2222.5 ms, 53.92 dB. Static `p10` is 602.9/1221.0 ms, 50.76 dB. Prefix stats: bw1
+  mean prefix 9.6-11.8 of 29, 100% of GOPs truncated.
+- **loss20**: `adaptive(q=0.75, margin=0.9, ttl2000, C4)` gives 985.5/2001.2 ms, 227.1
+  objects, 63.68 dB and `adaptive(q=0.9, margin=0.9, ttl2000, C4)` gives 1026.8/2049.5 ms,
+  246.6 objects, 67.40 dB, both improving on `keyframe(ttl2000, C4)` 1074.9/2100.8 ms, 226.6
+  objects, 63.33 dB (q=0.9: p50 -4.5%, p95 -2.4%, +4.1 dB). The q-quantile ignores transient
+  loss-induced pacing dips and raises the mean prefix from 17.7 (EWMA) to 24.6.
+- **loss10**: EWMA budget treats random loss as capacity loss (mean pacing 2.04 Mbps, prefix
+  22.4, PSNR_t 78.48 dB for `adaptive(margin=0.9, ttl5000)`); `q=0.9, margin=0.9, ttl2000, C4`
+  keeps mean prefix 27.6 (8.7% GOPs truncated) and 95.41 dB at 240.8/782.3 ms. The baseline
+  `keyframe(ttl2000, C4)` remains best here (234.1/672.3 ms, 98.82 dB).
+
+1080p Aspen 2 Mbps n=20 (`summary_abudget_aspen2M_1080p_n20.csv`): adaptive prefix lowers
+latency but does not dominate `keyframe+C4+TTL`. On bw2, `adaptive(margin=0.9, ttl1000, BBR)`
+gives 233.6/765.3 ms, PSNR_t 86.29 dB vs `keyframe(ttl1000, BBR)` 292.7/979.0 ms, 94.46 dB;
+`keyframe(ttl2000, C4)` stays 419.7/1846.8 ms, 97.20 dB. On loss10, `keyframe(ttl2000, C4)`
+is 195.8/798.6 ms, 98.84 dB vs `adaptive(margin=0.9, ttl2000, C4)` 184.9/769.1 ms, 91.18 dB.
+The pacing-based budget is therefore complementary in the capacity-limited regime, while
+loss-only profiles need a loss-robust rate quantile and short TTL/C4 to avoid over-truncation.
+
 ## 1080p real-sequence multi-bitrate (n=10, DUR=15 s)
 
 Real 1080p sequences from the NTIA/ITS HDTV set (Aspen and RedKayak; 1920x1080, 30 fps,

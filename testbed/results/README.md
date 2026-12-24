@@ -38,6 +38,13 @@ this repository. This directory keeps only summary CSVs for the paper and reprod
 | `summary_e2e_1080p2M_n5.csv` | Kernel tc netem 1080p Aspen 2 Mbps (n=5, DUR=12 s): LL-HLS / WebRTC loss10 and bw2 latency, fps, freeze, PSNR_t |
 | `summary_e2e_1080p4M_n5.csv` | Kernel tc netem 1080p Aspen 4 Mbps (n=5, DUR=12 s): LL-HLS / WebRTC loss10 and bw2 |
 | `summary_e2e_1080p2M_multisub_n3.csv` | Kernel tc netem 1080p Aspen 2 Mbps, two subscribers (loss10+bw1, n=3): LL-HLS / WebRTC per-subscriber metrics |
+| `summary_prefix_640_n10.csv` | Direct mode 640x360 n=10 static GOP-prefix scan: loss20 / bw1 x fifo, keyframe ttl1k/2k, prefix 8/12/16/20/24, prefix12+ttl1k |
+| `summary_abudget_final_640_n20.csv` | 640x360 n=20 adaptive GOP-prefix budget (EWMA pacing rate): loss10 / loss20 / bw1 x fifo, kf ttl1k/2k, kf+C4 ttl2k, static p10, adaptive margins 0.85/0.9/0.95, adaptive+C4, adaptive ttl1k |
+| `summary_abudget_sweep_bw1_n20.csv` | 640x360 bw1 n=20 margin sweep: adaptive margins 0.95/0.98/1.0 with ttl2k/5k and C4 |
+| `summary_abudget_aspen2M_1080p_n20.csv` | 1080p Aspen 2 Mbps n=20 adaptive prefix on loss10 / bw2: fifo, kf BBR/C4 ttl1k/2k, adaptive EWMA/C4 |
+| `summary_aquant_640_n20.csv` | 640x360 n=20 quantile pacing-rate estimator (q=0.5/0.75) with adaptive prefix, loss10 / loss20 / bw1 |
+| `summary_aquant90_640_n20.csv` | 640x360 n=20 q=0.9 C4/TTL2k and EWMA margin=1.0 C4/TTL2k adaptive prefix, loss10 / loss20 / bw1 |
+| `prefix_stats_adaptive.csv` | Per-GOP adaptive prefix decision summary (mean/p10/p90 prefix, truncated fraction, rate, budget) |
 
 ## Columns (`summary_*.csv`)
 

@@ -8,6 +8,21 @@
 //                    short TTL (default 1.0 = all P/B frames, current behavior);
 //                    protected P/B frames keep the I-frame TTL
 //   --cc name        QUIC congestion control: bbr (default), c4, cubic, newreno
+//   --pb-prefix N    publish only the first N P/B frames of each GOP
+//                    (dependency-aware prefix truncation; -1 = all frames);
+//                    with --adaptive-prefix it is the initial/fallback prefix
+//   --adaptive-prefix  at each GOP boundary choose the longest contiguous P/B
+//                    prefix whose encoded bytes fit in margin * pacing_rate *
+//                    GOP duration (overrides --pb-prefix once a pacing sample
+//                    is available; --pb-prefix is the initial fallback)
+//   --prefix-margin f  fraction of the estimated link budget usable for a GOP
+//                    (default 0.9)
+//   --metrics-trace p  write per-sample QUIC metrics (EWMA pressure, cwin,
+//                    in-flight, SRTT, pacing rate, lost packets)
+//   --prefix-trace p   write per-GOP adaptive prefix decisions
+//   --prefix-rate-quantile q  estimate the usable rate as the q-quantile of
+//                    recent pacing-rate samples (0 = EWMA, default); a high
+//                    quantile ignores transient loss-induced pacing dips
 
 #include <quicr/handlers/publish_track_handler.h>
 #include <quicr/session.h>
@@ -29,6 +44,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include <deque>
 
 using namespace quicr;
 
@@ -61,8 +77,14 @@ struct Options
     long pb_ttl = -1;
     long pb_sub = -1;
     double pb_drop_cap = 1.0;
+    int pb_prefix = -1;
     std::string cc = "bbr";
     bool adaptive_ttl = false;
+    bool adaptive_prefix = false;
+    double prefix_margin = 0.9;
+    std::string metrics_trace;
+    std::string prefix_trace;
+    double rate_quantile = 0.0;
 };
 
 Options
@@ -108,8 +130,20 @@ parse_args(int argc, char** argv)
             o.pb_drop_cap = std::stod(next());
         else if (a == "--cc")
             o.cc = next();
+        else if (a == "--pb-prefix")
+            o.pb_prefix = std::stoi(next());
         else if (a == "--adaptive-ttl")
             o.adaptive_ttl = true;
+        else if (a == "--adaptive-prefix")
+            o.adaptive_prefix = true;
+        else if (a == "--prefix-margin")
+            o.prefix_margin = std::stod(next());
+        else if (a == "--metrics-trace")
+            o.metrics_trace = next();
+        else if (a == "--prefix-trace")
+            o.prefix_trace = next();
+        else if (a == "--prefix-rate-quantile")
+            o.rate_quantile = std::stod(next());
     }
     return o;
 }
@@ -124,7 +158,11 @@ struct PublisherState
     std::atomic<double> pressure_ewma{0.5};
     std::atomic<double> srtt_ms{0.0};
     std::atomic<double> tx_rate_mbps{0.0};
+    std::atomic<double> pacing_ewma_mbps{0.0};
     std::atomic<uint64_t> tx_lost_pkts{0};
+    std::mutex metrics_mu;
+    std::ofstream metrics_trace;
+    std::deque<double> rate_samples;
 };
 
 class ServerCallbacks : public Session::Callbacks
@@ -173,8 +211,21 @@ class ServerCallbacks : public Session::Callbacks
         const double prev = st_->pressure_ewma.load();
         st_->pressure_ewma.store(prev * 0.7 + pressure * 0.3);
         st_->srtt_ms.store(static_cast<double>(q.srtt_us.avg) / 1000.0);
-        st_->tx_rate_mbps.store(static_cast<double>(q.tx_rate_bps.avg) / 1e6);
+        const double rate_mbps = static_cast<double>(q.tx_rate_bps.avg) / 1e6;
+        st_->tx_rate_mbps.store(rate_mbps);
+        const double prev_rate = st_->pacing_ewma_mbps.load();
+        st_->pacing_ewma_mbps.store(prev_rate * 0.7 + rate_mbps * 0.3);
         st_->tx_lost_pkts.store(q.tx_lost_pkts);
+        std::lock_guard lk(st_->metrics_mu);
+        st_->rate_samples.push_back(rate_mbps);
+        if (st_->rate_samples.size() > 12) st_->rate_samples.pop_front();
+        if (st_->metrics_trace.is_open()) {
+            st_->metrics_trace << kf::now_us() << ',' << pressure << ',' << q.tx_cwin_bytes.avg
+                               << ',' << q.tx_in_transit_bytes.avg << ','
+                               << (static_cast<double>(q.srtt_us.avg) / 1000.0) << ','
+                               << rate_mbps << ',' << q.tx_lost_pkts << '\n';
+            st_->metrics_trace.flush();
+        }
     }
 
   private:
@@ -204,6 +255,14 @@ main(int argc, char** argv)
         std::cerr << "[pub] loaded " << frames.size() << " frames from " << opt.h264 << std::endl;
 
         auto st = std::make_shared<PublisherState>();
+        if (!opt.metrics_trace.empty()) {
+            st->metrics_trace.open(opt.metrics_trace);
+            if (st->metrics_trace.is_open()) {
+                st->metrics_trace << "ts_us,pressure,cwin_bytes,in_transit_bytes,srtt_ms,"
+                                     "pacing_mbps,lost_pkts\n";
+                st->metrics_trace.flush();
+            }
+        }
         auto mgr_cb = std::make_shared<ManagerCallbacks>();
         SessionManager mgr(mgr_cb);
         auto apply_cc = [&](TransportConfig& tc) {
@@ -332,6 +391,16 @@ main(int argc, char** argv)
         if (opt.pb_sub >= 0) pb_sub = static_cast<uint64_t>(opt.pb_sub);
         const bool split = (pb_sub != i_sub);
 
+        int gate_prefix = opt.pb_prefix;
+        std::ofstream prefix_trace;
+        if (!opt.prefix_trace.empty()) {
+            prefix_trace.open(opt.prefix_trace);
+            if (prefix_trace.is_open()) {
+                prefix_trace << "ts_us,group_id,prefix,rate_mbps,gop_frames,budget_bytes,margin\n";
+                prefix_trace.flush();
+            }
+        }
+
         // Per-GOP drop-ratio cap: only the last `cap` P/B frames of each group
         // may carry the short TTL; the rest are protected with the I-frame TTL.
         std::vector<uint8_t> short_ttl_ok(frames.size(), 1);
@@ -364,15 +433,69 @@ main(int argc, char** argv)
             if (opt.duration > 0 && idx >= static_cast<size_t>(opt.duration * opt.fps)) break;
             const auto& fr = frames[idx % frames.size()];
 
-            if (fr.keyframe && have_group) {
-                {
-                    std::lock_guard lk(st->mu);
-                    for (auto& h : st->handlers) {
-                        h->EndSubgroup(prev_group, pb_sub, true);
+            if (fr.keyframe) {
+                if (opt.adaptive_prefix) {
+                    double rate_mbps = st->pacing_ewma_mbps.load();
+                    if (opt.rate_quantile > 0.0) {
+                        std::vector<double> samples;
+                        {
+                            std::lock_guard lk(st->metrics_mu);
+                            samples.assign(st->rate_samples.begin(), st->rate_samples.end());
+                        }
+                        if (!samples.empty()) {
+                            std::sort(samples.begin(), samples.end());
+                            const size_t qidx = static_cast<size_t>(std::floor(
+                                std::clamp(opt.rate_quantile, 0.0, 1.0) *
+                                static_cast<double>(samples.size() - 1) + 0.5));
+                            rate_mbps = samples[qidx];
+                        }
+                    }
+                    const size_t base = idx % frames.size();
+                    const double i_bytes = static_cast<double>(fr.data.size() + 40);
+                    size_t gop_frames = 1;
+                    for (size_t k = 1; k < frames.size(); ++k) {
+                        if (frames[(base + k) % frames.size()].keyframe) break;
+                        ++gop_frames;
+                    }
+                    double budget_bytes = 0.0;
+                    int chosen = opt.pb_prefix;  // initial/fallback prefix
+                    if (rate_mbps > 0.0) {
+                        const double gop_s = static_cast<double>(gop_frames) /
+                                             static_cast<double>(opt.fps);
+                        budget_bytes = opt.prefix_margin * (rate_mbps * 1e6 / 8.0) * gop_s;
+                        int p = 0;
+                        double used = i_bytes;
+                        for (size_t k = 1; k < gop_frames; ++k) {
+                            const double sz = static_cast<double>(
+                                frames[(base + k) % frames.size()].data.size() + 40);
+                            if (used + sz <= budget_bytes) {
+                                used += sz;
+                                ++p;
+                            } else {
+                                break;  // contiguous decodable prefix only
+                            }
+                        }
+                        chosen = p;
+                    }
+                    gate_prefix = chosen;
+                    if (prefix_trace.is_open()) {
+                        const uint64_t gid = group_id + (have_group ? 1 : 0);
+                        prefix_trace << kf::now_us() << ',' << gid << ',' << gate_prefix << ','
+                                     << rate_mbps << ',' << gop_frames << ',' << budget_bytes
+                                     << ',' << opt.prefix_margin << '\n';
+                        prefix_trace.flush();
                     }
                 }
-                group_id++;
-                object_id = 0;
+                if (have_group) {
+                    {
+                        std::lock_guard lk(st->mu);
+                        for (auto& h : st->handlers) {
+                            h->EndSubgroup(prev_group, pb_sub, true);
+                        }
+                    }
+                    group_id++;
+                    object_id = 0;
+                }
             }
             have_group = true;
             prev_group = group_id;
@@ -405,6 +528,9 @@ main(int argc, char** argv)
                 subgroup = pb_sub;
             }
 
+            const bool skip_frame = !fr.keyframe && gate_prefix >= 0 &&
+                                    object_id > static_cast<uint64_t>(gate_prefix);
+            if (!skip_frame) {
             uint64_t ts_us = kf::now_us();
             auto sei = kf::make_sei(ts_us);
             std::vector<uint8_t> payload;
@@ -449,6 +575,7 @@ main(int argc, char** argv)
                       << payload.size() << '\n';
             }
 
+            }
             object_id++;
             idx++;
             auto target = start + period * idx;

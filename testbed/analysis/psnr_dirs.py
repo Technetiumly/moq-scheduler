@@ -19,6 +19,8 @@ def process(d):
     if not os.path.exists(recv) or os.path.getsize(recv) == 0:
         return name, "EMPTY", None
     out = os.path.join(d, "psnr.json")
+    if os.path.exists(out):
+        os.remove(out)
     r = subprocess.run(["python3", script, "--recv", recv, "--out", out],
                        capture_output=True, text=True)
     if r.returncode != 0:
@@ -27,6 +29,8 @@ def process(d):
         obj = json.load(open(out))
     except Exception as e:
         return name, "BAD JSON " + str(e), None
+    if obj.get("error"):
+        return name, "FAIL " + str(obj["error"]), None
     return name, "OK", obj
 
 

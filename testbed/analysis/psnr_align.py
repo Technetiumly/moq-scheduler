@@ -30,21 +30,43 @@ def run(cmd):
         raise SystemExit(f"command failed: {' '.join(cmd)}")
 
 
-def decode(mount, in_path, out_host, work_host):
+def decode(mount, in_path, out_host, work_host, max_frames=None):
+    limit = ["-frames:v", str(max_frames)] if max_frames else []
     if LOCAL:
         host_dir = mount.split(":")[0]
         inp = in_path
         if inp.startswith("/media"):
             inp = host_dir + inp[len("/media"):]
-        run(["ffmpeg", "-v", "error", "-y", "-i", inp,
+        run(["ffmpeg", "-v", "error", "-y", "-i", inp, *limit,
              "-f", "rawvideo", "-pix_fmt", "gray", out_host])
         return
     run([
         "docker", "run", "--rm", "-v", mount, "-v", f"{work_host}:/work", IMG,
-        "ffmpeg", "-v", "error", "-y", "-i", in_path,
+        "ffmpeg", "-v", "error", "-y", "-i", in_path, *limit,
         "-f", "rawvideo", "-pix_fmt", "gray", "/work/__decode_tmp.gray",
     ])
     os.replace(os.path.join(work_host, "__decode_tmp.gray"), out_host)
+
+
+def unwrap_timeline(match, n_src):
+    """Unwrap content-match indices using the nearest signed wrap.
+
+    A small backward match wobble (e.g. 42 -> 41) must not be treated as a
+    full forward wrap (+n_src), which otherwise inflates the timeline by a
+    whole clip per noisy frame.
+    """
+    u = [int(match[0])]
+    half = n_src / 2.0
+    for m in match[1:]:
+        j = int(m)
+        prev = u[-1]
+        diff = j - (prev % n_src)
+        if diff < -half:
+            diff += n_src
+        elif diff > half:
+            diff -= n_src
+        u.append(prev + diff)
+    return u
 
 
 def box_mean(x, win=8):
@@ -94,15 +116,27 @@ def main():
     recv_name = os.path.basename(recv_host)
     tmp_name = f"__recv_tmp_{os.getpid()}.gray"
     tmp_host = os.path.join(work, tmp_name)
+    max_frames = 2 * n_src
     if LOCAL:
         run(["ffmpeg", "-v", "error", "-y", "-i", recv_host,
+             "-frames:v", str(max_frames + 1),
              "-f", "rawvideo", "-pix_fmt", "gray", tmp_host])
     else:
         run([
             "docker", "run", "--rm", "-v", f"{recv_dir}:/data:ro", "-v", f"{work}:/work", IMG,
             "ffmpeg", "-v", "error", "-y", "-i", f"/data/{recv_name}",
+            "-frames:v", str(max_frames + 1),
             "-f", "rawvideo", "-pix_fmt", "gray", f"/work/{tmp_name}",
         ])
+    n_recv = os.path.getsize(tmp_host) // (W * H)
+    if n_recv > max_frames:
+        os.remove(tmp_host)
+        err = (f"decode anomaly: n_recv>{max_frames} (2*n_src); "
+               f"corrupt H.264 stream?")
+        sys.stderr.write(err + "\n")
+        with open(args.out, "w") as f:
+            json.dump({"n_recv": n_recv, "n_src": n_src, "error": "decode_anomaly"}, f)
+        raise SystemExit(2)
     recv = np.fromfile(tmp_host, dtype=np.uint8)
     os.remove(tmp_host)
     n_recv = len(recv) // (W * H)
@@ -120,6 +154,18 @@ def main():
     dist = r2 + s2 - 2.0 * (R @ S.T)
     match = dist.argmin(axis=1)
 
+    # Timeline (freeze-aware): missing source slots hold the last received frame.
+    u = unwrap_timeline(match, n_src)
+    timeline_len = u[-1] - u[0] + 1
+    if timeline_len > max(2 * n_src, 3 * n_recv):
+        err = (f"timeline drift: len={timeline_len} (n_recv={n_recv}, "
+               f"n_src={n_src}); corrupt H.264 stream?")
+        sys.stderr.write(err + "\n")
+        with open(args.out, "w") as f:
+            json.dump({"n_recv": n_recv, "n_src": n_src, "timeline_len": timeline_len,
+                       "error": "timeline_drift"}, f)
+        raise SystemExit(2)
+
     ssim_step = max(1, H // 360)
     psnrs = []
     ssims = []
@@ -129,13 +175,6 @@ def main():
         mse = float(((a - b) ** 2).mean())
         psnrs.append(99.0 if mse == 0 else float(10.0 * np.log10(255.0 ** 2 / mse)))
         ssims.append(ssim(a[::ssim_step, ::ssim_step], b[::ssim_step, ::ssim_step]))
-
-    # Timeline (freeze-aware): missing source slots hold the last received frame.
-    u = [int(match[0])]
-    for j in match[1:]:
-        prev = u[-1]
-        d = (int(j) - (prev % n_src)) % n_src
-        u.append(prev + d)
 
     cache = {}
 

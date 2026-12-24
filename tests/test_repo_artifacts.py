@@ -18,6 +18,8 @@ class TestRepositoryArtifacts(unittest.TestCase):
             "testbed/results/README.md",
             "testbed/analysis",
             "testbed/analysis/make_figures.py",
+            "testbed/analysis/prefix_stats.py",
+            "testbed/analysis/psnr_json_summary.py",
             "testbed/cpp",
             "testbed/cpp/CMakeLists.txt",
             "testbed/cpp/kf_publisher.cpp",
@@ -78,6 +80,13 @@ class TestRepositoryArtifacts(unittest.TestCase):
             "summary_e2e_1080p2M_n5.csv",
             "summary_e2e_1080p4M_n5.csv",
             "summary_e2e_1080p2M_multisub_n3.csv",
+            "summary_prefix_640_n10.csv",
+            "summary_abudget_final_640_n20.csv",
+            "summary_abudget_sweep_bw1_n20.csv",
+            "summary_abudget_aspen2M_1080p_n20.csv",
+            "summary_aquant_640_n20.csv",
+            "summary_aquant90_640_n20.csv",
+            "prefix_stats_adaptive.csv",
         ]
         results = ROOT / "testbed" / "results"
         missing = [name for name in documented if not (results / name).is_file()]

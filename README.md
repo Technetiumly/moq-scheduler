@@ -58,6 +58,21 @@ Additional evaluations in `testbed/results/`:
   183.8/603.5 ms, 439.0 objects, 97.73 dB; BBR keyframe gives 281.2/964.6 ms, 340.6 objects,
   79.72 dB. `fifo+C4` remains close to `fifo+BBR` (93.95 vs 94.02 dB), so the gain requires
   the scheduling/priority interaction rather than the congestion controller alone.
+- **Dependency-aware GOP-prefix budget** (`--pb-prefix N`, `--adaptive-prefix`): at each GOP
+  boundary the publisher keeps the longest contiguous decodable P/B prefix whose encoded bytes
+  fit in `margin * R_est * T_GOP`, using the picoquic pacing rate from QUIC connection
+  metrics (prefix traces in `testbed/results/prefix_stats_adaptive.csv`). On 640x360 bw1 n=20,
+  `adaptive(margin=1.0, ttl2000, C4)` gives 808.2/1838.3 ms and PSNR_t 53.11 dB vs
+  `keyframe(ttl2000, C4)` 1066.2/2189.4 ms and 53.39 dB (-24%/-16% latency, -0.28 dB);
+  `adaptive(margin=1.0, ttl5000, BBR)` gives 764.4/1766.6 ms, 53.04 dB. On loss20 n=20,
+  `adaptive(q=0.9, margin=0.9, ttl2000, C4)` improves on keyframe+C4/ttl2000 with 1026.8 vs
+  1074.9 ms p50, 2049.5 vs 2100.8 ms p95, 246.6 vs 226.6 objects and 67.40 vs 63.33 dB
+  PSNR_t. On loss10, `keyframe(ttl2000, C4)` remains best (98.82 dB); EWMA budgets follow
+  loss-induced pacing dips and over-truncate (95.41 dB with q=0.9, 89.31 dB with EWMA margin
+  1.0). On 1080p Aspen 2 Mbps n=20, adaptive trades PSNR for latency on bw2 (86.29 dB /
+  233.6 ms p50 vs BBR keyframe 94.46 dB / 292.7 ms) while `keyframe(ttl2000, C4)` remains
+  quality-first (97.20 dB). Under bw1 the mean prefix is 9.6-11.8 of 29 with every GOP
+  truncated; q=0.9 keeps 27.6/29 on loss10.
 - **1080p real-sequence multi-bitrate** (NTIA/ITS Aspen 2/4/8 Mbps and RedKayak 4 Mbps;
   `fifo` vs `ttl1000`, n=20): p50 drops 57-76% and p95 drops 37-78% across loss10/bw2, with
   objects at 90-100% of fifo. PSNR_t on n=20 `ttl1000` changes by -12.81 to -1.35 dB
