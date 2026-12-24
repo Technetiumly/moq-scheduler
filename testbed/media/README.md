@@ -24,3 +24,19 @@ The main 640x360 experiment clip is a real sequence: NTIA/ITS HDTV **Aspen**
 downscaled to 640x360 (30 fps, 570 frames/19 s, yuv420p, libx264 CBR 2 Mbps,
 GOP=30, no B-frames, `aud=1`). The same research-use terms apply; see
 `DERF_NTIA_HDTV_Readme.txt`.
+
+## Reproducing the clips
+
+`testbed/scripts/make_test_media.py` regenerates the H.264 clips and their raw
+gray references (decoded from the encoded H.264) from the DERF 4:2:2 Y4M originals:
+
+```bash
+# aspen: aspen_640x360_2M.h264/.gray + aspen_1080p_{2,4,8}M.h264/.gray
+python3 testbed/scripts/make_test_media.py --seq aspen --out media_new --download
+# redkayak: redkayak_640x360_2M.h264/.gray + redkayak_1080p_{2,4,8}M.h264/.gray
+python3 testbed/scripts/make_test_media.py --seq redkayak --out media_new --download
+```
+
+The 640x360 clip is used as `test.h264` with reference `src.gray`; 1080p runs use
+`<seq>_1080p_<rate>M.h264` with the matching `.gray` reference (set
+`PSNR_WIDTH=1920 PSNR_HEIGHT=1080` and the sequence `PSNR_SRC_RAW`).

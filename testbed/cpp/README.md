@@ -151,6 +151,20 @@ A uniform-TTL baseline sets TTL=2000 ms for all objects (`ttl` mode with
 
 Separate uniform-TTL batch (n=20): loss10 uniform p50/p95 739.1/1945.9 ms, PSNR_t 77.56 (fifo 81.48), keyframe p95 1945.9 ms vs keyframe-aware 631.3/1939.6 ms, PSNR_t 77.21, keyframe p95 1296.6 ms; loss20 uniform 1539.6/2468.4 ms, PSNR_t 33.62, 64.3 objects vs keyframe-aware 1250.5/4070.5 ms, PSNR_t 34.26, 75.3 objects.
 
+### GOP drop-ratio cap (`--pb-drop-cap`)
+
+`--pb-drop-cap <0..1>` limits the fraction of each GOP's P/B frames that may carry the short
+TTL; the remaining P/B frames keep the keyframe TTL (5000 ms). With `--adaptive-ttl` the cap
+applies to the dynamic TTL. n=20 results:
+- 640x360: loss10 adaptive 537.4/1407.9 ms, PSNR_t 76.01; adaptive_cap50 582.2/1688.6 ms,
+  PSNR_t 76.38 (no latency benefit); loss20 adaptive 1070.9/4227.0 ms, PSNR_t 33.52;
+  adaptive_cap50 1823.2/6368.2 ms, PSNR_t 37.62 (+4.1 dB, but slower than fifo p95 5337 ms).
+- 1080p Aspen 2 Mbps loss10 n=20: ttl1000 293.9/1020.6 ms, PSNR_t 80.75 +- 14.21 dB (2/20
+  collapse runs); adaptive 349.7/1431.5 ms, 73.22 +- 21.34 dB (5/20); adaptive_cap50
+  366.7/1496.4 ms, 77.42 +- 18.09 dB (3/20); ttl2000 392.3/1886.3 ms, 67.37 +- 24.24 dB (8/20).
+  The cap reduces but does not eliminate adaptive bimodality; `ttl1000` remains the most stable
+  real-1080p configuration.
+
 ## 1080p real-sequence multi-bitrate (n=10, DUR=15 s)
 
 Real 1080p sequences from the NTIA/ITS HDTV set (Aspen and RedKayak; 1920x1080, 30 fps,
@@ -173,6 +187,11 @@ Keyframe(ttl1000) reduces p50 by 52-77% and p95 by 33-77%; PSNR_t changes range 
 (PSNR_t sd 0.42-3.62 dB) and no bimodal collapse. Ttl2000 is less stable on real 1080p:
 Aspen 2M loss10 gives only 60.48 +- 26.99 dB at freeze 0.452 +- 0.306. The ttl2000 real
 batch remains in `summary_seq_{aspen,redkayak}_*.csv` for comparison.
+
+The full fifo vs ttl1000 comparison was extended to n=20 (`summary_seq_*_ttl1k_n20.csv`):
+p50 drops 57-76% and p95 drops 37-78%; PSNR_t becomes 93.77->80.96 (Aspen2M loss10),
+97.38->93.73 (Aspen2M bw2), 55.40->49.74 / 61.60->55.09 (Aspen4M loss10/bw2),
+30.94->28.84 / 33.60->32.17 (Aspen8M loss10/bw2), 46.74->45.39 (RedKayak4M loss10).
 
 A TTL sweep on Aspen 2M loss10 (`summary_seq_aspen_2M_ttl.csv`, n=10) shows `ttl1000` is
 stable and lowest-latency (269.7/955.0 ms, PSNR_t 84.95 +- 3.90 dB, freeze 0.177 +- 0.050),

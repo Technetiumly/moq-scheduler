@@ -13,6 +13,7 @@ this repository. This directory keeps only summary CSVs for the paper and reprod
 | `summary_sensitivity_loss20.csv` | Direct mode: loss20 sensitivity `fifo / ttl1000 / ttl2000 / ttl3000 / prio64+ttl1000`, n=20 |
 | `compare_bw1_ttl2000.csv` | Direct mode: bw1 `fifo` vs `keyframe(ttl2000)`, n=8 each, DUR=15 |
 | `compare_final_loss10.csv` / `compare_final_loss20.csv` | LAPS relay mode (stock, no propagation patches): `fifo` vs `keyframe(ttl2000)`, n=8 / n=5 (small-sample negative result) |
+| `compare_final_stock_n20.csv` | LAPS relay mode (stock, no propagation patches): loss10 / loss20 x `fifo` / `keyframe(ttl2000)`, n=20 each, DUR=15 |
 | `summary_relay_patched_n20.csv` | LAPS relay mode with object-priority/TTL propagation patches (`LAPS_RELAY_TTL_POLICY=1` for keyframe): loss10 / loss20 x `fifo` / `keyframe`, n=20 each, DUR=15 |
 | `psnr_summary.csv` | Freeze-aware PSNR/SSIM group summary (mean and std) for the three server batches |
 | `psnr_summary_relay_patched.csv` | Freeze-aware PSNR/SSIM group summary for the patched relay n=20 batch |
@@ -21,6 +22,10 @@ this repository. This directory keeps only summary CSVs for the paper and reprod
 | `summary_adaptive_ttl_n20.csv` | Direct mode, n=20: loss10 / loss20 x `fifo` / `keyframe2000` / `adaptive` (`--adaptive-ttl`) |
 | `summary_seq_aspen_2M_ttl1k.csv` / `_4M_ttl1k.csv` / `_8M_ttl1k.csv` | 1080p real NTIA/ITS Aspen at 2/4/8 Mbps, loss10 / bw2 x `ttl1000` (main real-1080p config), n=10, DUR=15 |
 | `summary_seq_redkayak_4M_ttl1k.csv` | 1080p real NTIA/ITS RedKayak 4 Mbps, loss10 x `ttl1000`, n=10, DUR=15 |
+| `summary_seq_aspen_2M_ttl1k_n20.csv` / `_4M_ttl1k_n20.csv` / `_8M_ttl1k_n20.csv` | 1080p real Aspen at 2/4/8 Mbps, loss10 / bw2 x `fifo` / `ttl1000`, n=20 each, DUR=15 |
+| `summary_seq_redkayak_4M_ttl1k_n20.csv` | 1080p real RedKayak 4 Mbps, loss10 x `fifo` / `ttl1000`, n=20, DUR=15 |
+| `summary_dropcap_640_n20.csv` | Direct mode, 640x360, n=20: loss10 / loss20 x `fifo` / `keyframe2000` / `adaptive` / `adaptive_cap50` (GOP drop-ratio cap `--pb-drop-cap 0.5`) |
+| `summary_dropcap_aspen2M_loss10_n10.csv` / `_n20.csv` | 1080p Aspen 2 Mbps loss10 drop-cap ablation: `fifo`, `ttl1000`, `ttl2000` (+ cap30/cap50 at n=10), `adaptive`, `adaptive_cap50`, n=10 / n=20 |
 | `summary_seq_aspen_2M.csv` / `_4M.csv` / `_8M.csv`, `summary_seq_redkayak_4M.csv` | Same real sequences with `keyframe(ttl2000)` comparison batch (bimodal on Aspen 2M loss10) |
 | `summary_seq_aspen_2M_ttl.csv` | 1080p Aspen 2 Mbps loss10 TTL sweep: `fifo`, `ttl1000..5000`, `adaptive`, n=10, DUR=15 |
 | `summary_multisub_loss10_bw1.csv` / `summary_multisub_loss10_loss20.csv` | Multi-subscriber mixed links (two subscribers per publisher), n=10, DUR=15 |
@@ -44,4 +49,5 @@ this repository. This directory keeps only summary CSVs for the paper and reprod
 - LAPS relay: `testbed/cpp/run_relay_test.sh`, `compare_relay.sh`; parallel server runner: `testbed/cpp/server_relay_matrix.py`
 - Multi-subscriber: `testbed/cpp/server_multisub_matrix.py`
 - PSNR/SSIM: `testbed/analysis/psnr_align.py` / `psnr_dirs.py` (for 1080p set `PSNR_WIDTH=1920 PSNR_HEIGHT=1080` and the sequence `PSNR_SRC_RAW`; SSIM is evaluated on a ~360p strided scale)
+- Test media: `testbed/scripts/make_test_media.py` (NTIA/ITS Y4M -> 640x360 and 1080p H.264 plus decoded `.gray` references)
 - Kernel netem and HLS/WebRTC baselines: `testbed/e2e/run_e2e_matrix.py`, `run_moq_netem.py`, `sei_pub.py`, `hls_client.py`, `webrtc_client.py`, `analyze_e2e.py`, `analyze_moq_netem.py`; see `testbed/e2e/README.md`

@@ -4,6 +4,9 @@
 //   --mode fifo      all frames priority 127, TTL 5000, subgroup 0
 //   --mode keyframe  I frames priority 0, TTL 5000, subgroup 0 (closed immediately)
 //                    P/B frames priority 127, TTL 500, subgroup 1
+//   --pb-drop-cap f  limit the fraction of P/B frames per GOP that get the
+//                    short TTL (default 1.0 = all P/B frames, current behavior);
+//                    protected P/B frames keep the I-frame TTL
 
 #include <quicr/handlers/publish_track_handler.h>
 #include <quicr/session.h>
@@ -56,6 +59,7 @@ struct Options
     long i_ttl = -1;
     long pb_ttl = -1;
     long pb_sub = -1;
+    double pb_drop_cap = 1.0;
     bool adaptive_ttl = false;
 };
 
@@ -98,6 +102,8 @@ parse_args(int argc, char** argv)
             o.pb_ttl = std::stol(next());
         else if (a == "--pb-sub")
             o.pb_sub = std::stol(next());
+        else if (a == "--pb-drop-cap")
+            o.pb_drop_cap = std::stod(next());
         else if (a == "--adaptive-ttl")
             o.adaptive_ttl = true;
     }
@@ -310,6 +316,26 @@ main(int argc, char** argv)
         if (opt.pb_sub >= 0) pb_sub = static_cast<uint64_t>(opt.pb_sub);
         const bool split = (pb_sub != i_sub);
 
+        // Per-GOP drop-ratio cap: only the last `cap` P/B frames of each group
+        // may carry the short TTL; the rest are protected with the I-frame TTL.
+        std::vector<uint8_t> short_ttl_ok(frames.size(), 1);
+        if (opt.pb_drop_cap < 1.0) {
+            std::fill(short_ttl_ok.begin(), short_ttl_ok.end(), 0);
+            size_t i = 0;
+            while (i < frames.size()) {
+                size_t j = i + 1;
+                while (j < frames.size() && !frames[j].keyframe) ++j;
+                const size_t pb_count = j - i - 1;
+                const size_t cap = static_cast<size_t>(
+                    std::floor(std::clamp(opt.pb_drop_cap, 0.0, 1.0) * static_cast<double>(pb_count)));
+                for (size_t k = i + 1; k < j; ++k) {
+                    const size_t pos = k - i;  // 1..pb_count
+                    short_ttl_ok[k] = (pos > pb_count - cap) ? 1 : 0;
+                }
+                i = j;
+            }
+        }
+
         const auto period = std::chrono::microseconds(1000000 / opt.fps);
         auto start = std::chrono::steady_clock::now();
         size_t idx = 0;
@@ -344,16 +370,21 @@ main(int argc, char** argv)
                 subgroup = i_sub;
             } else {
                 priority = pb_prio;
-                if (opt.adaptive_ttl) {
-                    const double pressure = st->pressure_ewma.load();
-                    const double srtt = st->srtt_ms.load();
-                    double dyn = 3200.0 - 2200.0 * pressure;
-                    if (srtt > 300.0) dyn -= 600.0;
-                    if (srtt > 600.0) dyn -= 600.0;
-                    dyn = std::clamp(dyn, 1000.0, 3000.0);
-                    ttl = static_cast<uint32_t>(std::lround(dyn));
+                const bool allow_short = short_ttl_ok[idx % frames.size()] != 0;
+                if (allow_short) {
+                    if (opt.adaptive_ttl) {
+                        const double pressure = st->pressure_ewma.load();
+                        const double srtt = st->srtt_ms.load();
+                        double dyn = 3200.0 - 2200.0 * pressure;
+                        if (srtt > 300.0) dyn -= 600.0;
+                        if (srtt > 600.0) dyn -= 600.0;
+                        dyn = std::clamp(dyn, 1000.0, 3000.0);
+                        ttl = static_cast<uint32_t>(std::lround(dyn));
+                    } else {
+                        ttl = pb_ttl;
+                    }
                 } else {
-                    ttl = pb_ttl;
+                    ttl = i_ttl;
                 }
                 subgroup = pb_sub;
             }

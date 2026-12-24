@@ -29,7 +29,10 @@ hop does not inherit per-object TTL/priority by default, which largely cancels t
 benefit. The patches in `testbed/cpp/patches/` add experimental priority/TTL propagation
 (`LAPS_RELAY_TTL_POLICY=1`); with them, relay mode recovers substantial gains at n=20
 (loss10 p50 -42.0% / p95 -57.2%, loss20 p50 -56.6% / p95 -19.2%, PSNR_t -4.58/-3.47 dB); an
-n=50 replication is consistent (loss10 p50 -38.8%, loss20 p50 -55.8%).
+n=50 replication is consistent (loss10 p50 -38.8%, loss20 p50 -55.8%). The unpatched (stock)
+relay at n=20 shows the propagation gap persists: p50 drops 23%/27% (loss10/loss20) but p95
+gains stay under 4% (loss20 p95 is 20% worse than fifo), and keyframe p95 remains far below
+the overall p95 because P/B objects still queue unmodified on the relay-to-subscriber hop.
 
 Additional evaluations in `testbed/results/`:
 - **Uniform-TTL baseline** (all objects TTL=2000 ms): reduces latency but drops keyframes
@@ -37,13 +40,27 @@ Additional evaluations in `testbed/results/`:
   under loss20 (64.3 vs 75.3).
 - **Adaptive TTL** (`--adaptive-ttl`, QUIC RTT and in-transit/cwnd feedback): loss10 p50/p95
   558.4/1431.7 ms (PSNR_t 75.25), loss20 1094.0/3389.0 ms (PSNR_t 35.69).
-- **1080p real-sequence multi-bitrate** (NTIA/ITS Aspen 2/4/8 Mbps and RedKayak 4 Mbps, n=10):
-  with the stable `ttl1000` configuration, p50 drops 52-77% and p95 drops 33-77% across
-  loss10/bw2; PSNR_t changes are -9.94 to -1.27 dB with small variance and no bimodal
-  collapse (ttl2000 on Aspen 2 Mbps loss10 gives only 60.48 +- 26.99 dB at freeze 0.452).
-  The TTL sweep confirms `ttl1000` is stable and lowest-latency (269.7/955.0 ms, 84.95 dB),
-  `ttl5000` preserves quality (392.8/3427.3 ms, 91.16 dB), while intermediate TTLs/`adaptive`
-  are bimodal due to congestion-collapse runs.
+- **GOP drop-ratio cap** (`--pb-drop-cap`, at most a fraction of each GOP's P/B objects carry
+  the short TTL; the rest keep the keyframe TTL): on 640x360 n=20, plain adaptive is the
+  lowest-latency policy (loss10 p50/p95 537.4/1407.9 ms, loss20 1070.9/4227.0 ms); cap50 trades
+  latency for quality on loss20 (PSNR_t 33.52 -> 37.62 dB, p95 4227 -> 6368 ms). On 1080p Aspen
+  2 Mbps loss10 n=20, cap50 lowers the adaptive mean PSNR collapse (73.22 -> 77.42 dB, sd
+  21.34 -> 18.09) and beats ttl2000 (67.37 dB, sd 24.24), but ttl1000 remains the most stable
+  (80.75 dB, sd 14.21) with the lowest p95 (1020.6 ms). Capping mitigates but does not
+  eliminate bimodality.
+- **1080p real-sequence multi-bitrate** (NTIA/ITS Aspen 2/4/8 Mbps and RedKayak 4 Mbps;
+  `fifo` vs `ttl1000`, n=20): p50 drops 57-76% and p95 drops 37-78% across loss10/bw2, with
+  objects at 90-100% of fifo. PSNR_t on n=20 `ttl1000` changes by -12.81 to -1.35 dB
+  (Aspen 2 Mbps loss10: 93.77 -> 80.96 dB; Aspen 4 Mbps loss10/bw2: 55.40/61.60 ->
+  49.74/55.09 dB; Aspen 8 Mbps loss10/bw2: 30.94/33.60 -> 28.84/32.17 dB; RedKayak 4 Mbps
+  loss10: 46.74 -> 45.39 dB). The n=10 batch was -9.94 to -1.27 dB (ttl2000 on Aspen 2 Mbps
+  loss10 gives only 60.48 +- 26.99 dB at freeze 0.452). The TTL sweep confirms `ttl1000` is
+  stable and lowest-latency (269.7/955.0 ms, 84.95 dB), `ttl5000` preserves quality
+  (392.8/3427.3 ms, 91.16 dB), while intermediate TTLs/`adaptive` are bimodal due to
+  congestion-collapse runs.
+  The 640x360 main table keeps pb-ttl=2000 while the real 1080p sequences use ttl1000; these
+  are resolution/content-dependent TTL operating points (the downscaled 640x360 clip tolerates
+  longer P/B TTL, while real 1080p needs the shorter stable point), not one universal value.
 - **Multi-subscriber heterogeneous links** (loss10+bw1 and loss10+loss20, n=10): both receivers
   improve simultaneously with no starvation.
 - **Kernel tc netem validation and HLS/WebRTC comparison** (`testbed/e2e/`, n=10, DUR=12 s):
@@ -59,17 +76,20 @@ Additional evaluations in `testbed/results/`:
 ```text
 paper/
   latex/        IEEEtran English manuscript (main.tex, refs.bib, main.pdf)
-  figures/      Generated PDF/PNG figures
+  figures/      Generated PDF/PNG/SVG figures
 testbed/
   cpp/          C++ prototype (kf_publisher / kf_subscriber), test scripts, server_matrix.py
   e2e/          Kernel tc netem lanes, LL-HLS / WebRTC baselines, SEI publisher and analysis
   analysis/     Freeze-aware PSNR/SSIM, figure generation, latency scripts
-  scripts/      Legacy Rust testbed / shaper / netem scripts
+  scripts/      Legacy Rust testbed / shaper / netem scripts, make_test_media.py
   results/      Summary CSVs used by the paper
   README.md     Legacy Rust testbed documentation
   experiment-spec.md
   bin/, media/  Placeholders (binaries and media are not committed)
+tests/          unittest checks of README/paper claims against testbed/results CSVs
 ```
+
+Run the claim checks with `python -m unittest discover -s tests -t .`.
 
 ## Building the C++ prototype
 
@@ -132,7 +152,9 @@ TTL on the wire; evaluation includes user-space UDP shaping, Linux kernel tc net
 and LL-HLS/WebRTC baselines, but public-network QUIC deployment is blocked by inbound UDP
 restrictions on the test host; under kernel netem the loss20/bw1 gains reproduce while loss10
 narrows, and WebRTC's retransmissions are faster than the current QUIC stack under isolated 20%
-loss; PSNR budget is not guaranteed across batches.
+loss; PSNR budget is not guaranteed across batches; GOP-level drop capping reduces but does
+not eliminate 1080p adaptive-TTL collapse runs, so `ttl1000` remains the most stable real-1080p
+operating point.
 
 ## License
 

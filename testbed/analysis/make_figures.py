@@ -42,7 +42,7 @@ def load_csv(name):
 
 def save(fig, name):
     os.makedirs(FIGDIR, exist_ok=True)
-    for ext in ("pdf", "png"):
+    for ext in ("pdf", "png", "svg"):
         fig.savefig(os.path.join(FIGDIR, f"{name}.{ext}"), bbox_inches="tight")
     plt.close(fig)
     print("saved", name)
