@@ -1,6 +1,6 @@
 import unittest
 
-from tests.helpers import RESULTS, metric_mean, read_csv
+from tests.helpers import RESULTS, ROOT, metric_mean, read_csv
 
 
 def psnr_row(rows, tag, group):
@@ -81,6 +81,40 @@ class TestAdaptivePrefixCoverage(unittest.TestCase):
         r = key[("aquant90_640_n20", "loss20", "aq90_09_c4_2k")]
         self.assertAlmostEqual(float(r["prefix_mean"]), 24.64, delta=0.05)
         self.assertAlmostEqual(float(r["rate_mbps"]), 2.53, delta=0.05)
+
+    def test_prefix_by_gop_and_figure(self):
+        import csv
+        with (RESULTS / "prefix_by_gop.csv").open(newline="", encoding="utf-8") as fh:
+            rows = list(csv.DictReader(fh))
+        key = {(r["profile"], r["mode"], int(r["gop"])): r for r in rows}
+        q = key[("loss10", "aq90_09_c4_2k", 5)]
+        self.assertAlmostEqual(float(q["prefix_mean"]), 29.0, delta=0.05)
+        q = key[("bw1", "aq90_09_c4_2k", 12)]
+        self.assertAlmostEqual(float(q["prefix_mean"]), 9.3, delta=0.1)
+        ew = key[("loss10", "ad100_c4_2k", 2)]
+        self.assertAlmostEqual(float(ew["prefix_mean"]), 10.1, delta=0.1)
+        for ext in ("pdf", "png", "svg"):
+            path = ROOT / "paper" / "figures" / f"fig_prefix_gop.{ext}"
+            self.assertTrue(path.is_file() and path.stat().st_size > 0, str(path))
+        src = (ROOT / "testbed" / "analysis" / "make_figures.py").read_text(encoding="utf-8")
+        self.assertIn("fig_prefix_gop", src)
+        tex = (ROOT / "paper" / "latex" / "main.tex").read_text(encoding="utf-8")
+        self.assertIn("fig_prefix_gop.pdf", tex)
+        self.assertIn("fig:prefix", tex)
+
+    @unittest.skipUnless((ROOT / "paper" / "MoQ-Scheduler.md").exists(),
+                         "Chinese-version-only local file")
+    def test_local_chinese_abstract_and_figure(self):
+        lines = (ROOT / "paper" / "MoQ-Scheduler.md").read_text(encoding="utf-8").splitlines()
+        abstract = next(l for l in lines if l.startswith("针对弱网下Media over QUIC"))
+        self.assertEqual(len(abstract), 199)
+        self.assertIn("C4", abstract)
+        self.assertIn("前缀预算", abstract)
+        md = "\n".join(lines)
+        self.assertIn("figures/fig_prefix_gop.png", md)
+        self.assertIn("图6", md)
+        build = (ROOT / "paper" / "build_aroc_docx.py").read_text(encoding="utf-8")
+        self.assertIn(abstract, build)
 
     def test_publisher_exposes_prefix_flags(self):
         src = (RESULTS.parent / "cpp" / "kf_publisher.cpp").read_text(encoding="utf-8")

@@ -45,6 +45,7 @@ this repository. This directory keeps only summary CSVs for the paper and reprod
 | `summary_aquant_640_n20.csv` | 640x360 n=20 quantile pacing-rate estimator (q=0.5/0.75) with adaptive prefix, loss10 / loss20 / bw1 |
 | `summary_aquant90_640_n20.csv` | 640x360 n=20 q=0.9 C4/TTL2k and EWMA margin=1.0 C4/TTL2k adaptive prefix, loss10 / loss20 / bw1 |
 | `prefix_stats_adaptive.csv` | Per-GOP adaptive prefix decision summary (mean/p10/p90 prefix, truncated fraction, rate, budget) |
+| `prefix_by_gop.csv` | Per-GOP adaptive prefix mean/p10/p90 and pacing rate across runs (input for `fig_prefix_gop`) |
 
 ## Columns (`summary_*.csv`)
 
@@ -61,5 +62,6 @@ this repository. This directory keeps only summary CSVs for the paper and reprod
 - LAPS relay: `testbed/cpp/run_relay_test.sh`, `compare_relay.sh`; parallel server runner: `testbed/cpp/server_relay_matrix.py`
 - Multi-subscriber: `testbed/cpp/server_multisub_matrix.py`
 - PSNR/SSIM: `testbed/analysis/psnr_align.py` / `psnr_dirs.py` (for 1080p set `PSNR_WIDTH=1920 PSNR_HEIGHT=1080` and the sequence `PSNR_SRC_RAW`; SSIM is evaluated on a ~360p strided scale)
+- Per-GOP prefix summary: `testbed/analysis/prefix_gop_summary.py` (writes `prefix_by_gop.csv` from `--prefix-trace` files; figure 6 in `make_figures.py`)
 - Test media: `testbed/scripts/make_test_media.py` (NTIA/ITS Y4M -> 640x360 and 1080p H.264 plus decoded `.gray` references)
 - Kernel netem and HLS/WebRTC baselines: `testbed/e2e/run_e2e_matrix.py`, `run_moq_netem.py`, `sei_pub.py`, `hls_client.py`, `webrtc_client.py`, `analyze_e2e.py`, `analyze_moq_netem.py`; see `testbed/e2e/README.md`

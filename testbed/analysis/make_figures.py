@@ -210,6 +210,57 @@ def fig_quality():
     save(fig, "fig_quality")
 
 
+def fig_prefix_gop():
+    rows = load_csv("prefix_by_gop.csv")
+    tag = "aquant90_640_n20"
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(9.2, 3.4), sharey=True)
+    styles = {"loss10": (COL_BLUE, "o", "loss10"), "loss20": (COL_ORANGE, "^", "loss20"),
+              "bw1": (COL_KF, "s", "bw1")}
+    for prof, (col, marker, label) in styles.items():
+        rr = sorted(
+            (r for r in rows if r["tag"] == tag and r["profile"] == prof
+             and r["mode"] == "aq90_09_c4_2k"),
+            key=lambda r: int(r["gop"]),
+        )
+        x = [int(r["gop"]) for r in rr]
+        y = [float(r["prefix_mean"]) for r in rr]
+        lo = [float(r["prefix_p10"]) for r in rr]
+        hi = [float(r["prefix_p90"]) for r in rr]
+        a1.plot(x, y, color=col, marker=marker, markersize=3.5, lw=1.4, label=label)
+        a1.fill_between(x, lo, hi, color=col, alpha=0.13, lw=0)
+    a1.axhline(29, color="k", ls=":", lw=0.9, alpha=0.7)
+    a1.text(1.2, 30.0, "full GOP (29 P/B)", ha="left", va="bottom", fontsize=7.5)
+    a1.set_xlabel("GOP index")
+    a1.set_ylabel("published P/B prefix (of 29)")
+    a1.set_title("(a) q=0.9 C4+TTL2k, mean (p10-p90 band)")
+    a1.set_xlim(1, 15.3)
+    a1.set_ylim(0, 31.5)
+    a1.legend(frameon=False, fontsize=8, loc="lower right")
+
+    for mode, col, ls, label in [
+        ("aq90_09_c4_2k", COL_BLUE, "-", "q=0.9"),
+        ("ad100_c4_2k", COL_FIFO, "--", "EWMA (margin=1.0)"),
+    ]:
+        rr = sorted(
+            (r for r in rows if r["tag"] == tag and r["profile"] == "loss10"
+             and r["mode"] == mode),
+            key=lambda r: int(r["gop"]),
+        )
+        x = [int(r["gop"]) for r in rr]
+        y = [float(r["prefix_mean"]) for r in rr]
+        lo = [float(r["prefix_p10"]) for r in rr]
+        hi = [float(r["prefix_p90"]) for r in rr]
+        a2.plot(x, y, color=col, ls=ls, marker="o", markersize=3.2, lw=1.4, label=label)
+        a2.fill_between(x, lo, hi, color=col, alpha=0.13, lw=0)
+    a2.axhline(29, color="k", ls=":", lw=0.9, alpha=0.7)
+    a2.set_xlabel("GOP index")
+    a2.set_title("(b) loss10: quantile vs EWMA rate estimate")
+    a2.set_xlim(1, 15.3)
+    a2.legend(frameon=False, fontsize=8, loc="lower right")
+    fig.tight_layout()
+    save(fig, "fig_prefix_gop")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--latency-dir", default="D:/tmp/final_n20_objects")
@@ -219,6 +270,7 @@ def main():
     fig_ablation()
     fig_relay()
     fig_quality()
+    fig_prefix_gop()
 
 
 if __name__ == "__main__":

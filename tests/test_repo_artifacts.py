@@ -19,6 +19,7 @@ class TestRepositoryArtifacts(unittest.TestCase):
             "testbed/analysis",
             "testbed/analysis/make_figures.py",
             "testbed/analysis/prefix_stats.py",
+            "testbed/analysis/prefix_gop_summary.py",
             "testbed/analysis/psnr_json_summary.py",
             "testbed/cpp",
             "testbed/cpp/CMakeLists.txt",
