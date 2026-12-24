@@ -165,6 +165,19 @@ applies to the dynamic TTL. n=20 results:
   The cap reduces but does not eliminate adaptive bimodality; `ttl1000` remains the most stable
   real-1080p configuration.
 
+### QUIC congestion control (`--cc`)
+
+`--cc bbr|c4|cubic|newreno` selects the picoquic congestion controller (default BBR). On
+loss-only profiles C4 interacts strongly with keyframe-aware scheduling: 640x360 n=20
+`keyframe(ttl2000)+C4` gives loss10 p50/p95 273.6/838.5 ms, 441.8 objects, PSNR_t 98.88 dB
+(BBR keyframe 666.6/1945.6 ms, 78.09 dB) and loss20 1075.9/2080.3 ms, 241.2 objects,
+66.65 dB (BBR keyframe 1289.5/4170.3 ms, 34.26 dB). On bw1 C4 is neutral (1064.5/2204.9 ms
+vs 1074.9/2223.5 ms). 1080p Aspen 2 Mbps loss10 n=20: `keyframe(ttl2000)+C4`
+183.3/692.9 ms, 446.6 objects, 98.86 dB; `keyframe(ttl1000)+C4` 183.8/603.5 ms, 439.0
+objects, 97.73 dB; BBR keyframe 281.2/964.6 ms, 340.6 objects, 79.72 dB. CUBIC is
+intermediate; NewReno is worse. `fifo+C4` matches `fifo+BBR` (93.95 vs 94.02 dB), so the
+win comes from the scheduling/priority interaction under loss, not C4 alone.
+
 ## 1080p real-sequence multi-bitrate (n=10, DUR=15 s)
 
 Real 1080p sequences from the NTIA/ITS HDTV set (Aspen and RedKayak; 1920x1080, 30 fps,

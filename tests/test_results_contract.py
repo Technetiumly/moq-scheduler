@@ -211,6 +211,30 @@ class TestSummaryCsvContract(unittest.TestCase):
             reps=20,
         )
 
+    def test_congestion_control_batches_coverage(self):
+        modes640 = ["fifo_bbr", "keyframe_bbr", "fifo_c4", "keyframe_c4",
+                    "keyframe_cubic"]
+        self.assert_coverage(
+            "summary_cc_640_n20.csv",
+            profiles=["loss10", "loss20", "bw1"],
+            modes=modes640,
+            reps=20,
+        )
+        modes1080 = ["fifo_bbr", "keyframe_bbr", "fifo_c4",
+                     "keyframe_c4_ttl1k", "keyframe_c4_ttl2k"]
+        self.assert_coverage(
+            "summary_cc_aspen2M_1080p_n10.csv",
+            profiles=["loss10", "bw2"],
+            modes=modes1080,
+            reps=10,
+        )
+        self.assert_coverage(
+            "summary_cc_aspen2M_1080p_n20.csv",
+            profiles=["loss10"],
+            modes=modes1080,
+            reps=20,
+        )
+
     def test_multisub_batches_coverage(self):
         self.assert_coverage(
             "summary_multisub_loss10_bw1.csv",
@@ -417,5 +441,17 @@ class TestPsnrSummaryContract(unittest.TestCase):
                     "loss10_fifo", "loss10_ttl1000", "bw2_fifo", "bw2_ttl1000",
                 ],
                 "seq_redkayak_4M_ttl1k_n20": ["loss10_fifo", "loss10_ttl1000"],
+                "cc_640_n20": [
+                    f"{p}_{m}" for p in ["loss10", "loss20", "bw1"]
+                    for m in ["fifo_bbr", "keyframe_bbr", "fifo_c4", "keyframe_c4", "keyframe_cubic"]
+                ],
+                "cc_aspen2M_1080p_n10": [
+                    f"{p}_{m}" for p in ["loss10", "bw2"]
+                    for m in ["fifo_bbr", "keyframe_bbr", "fifo_c4", "keyframe_c4_ttl1k", "keyframe_c4_ttl2k"]
+                ],
+                "cc_aspen2M_1080p_n20": [
+                    "loss10_fifo_bbr", "loss10_keyframe_bbr", "loss10_fifo_c4",
+                    "loss10_keyframe_c4_ttl1k", "loss10_keyframe_c4_ttl2k",
+                ],
             },
         )

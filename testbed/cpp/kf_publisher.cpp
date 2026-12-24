@@ -7,6 +7,7 @@
 //   --pb-drop-cap f  limit the fraction of P/B frames per GOP that get the
 //                    short TTL (default 1.0 = all P/B frames, current behavior);
 //                    protected P/B frames keep the I-frame TTL
+//   --cc name        QUIC congestion control: bbr (default), c4, cubic, newreno
 
 #include <quicr/handlers/publish_track_handler.h>
 #include <quicr/session.h>
@@ -60,6 +61,7 @@ struct Options
     long pb_ttl = -1;
     long pb_sub = -1;
     double pb_drop_cap = 1.0;
+    std::string cc = "bbr";
     bool adaptive_ttl = false;
 };
 
@@ -104,6 +106,8 @@ parse_args(int argc, char** argv)
             o.pb_sub = std::stol(next());
         else if (a == "--pb-drop-cap")
             o.pb_drop_cap = std::stod(next());
+        else if (a == "--cc")
+            o.cc = next();
         else if (a == "--adaptive-ttl")
             o.adaptive_ttl = true;
     }
@@ -202,6 +206,16 @@ main(int argc, char** argv)
         auto st = std::make_shared<PublisherState>();
         auto mgr_cb = std::make_shared<ManagerCallbacks>();
         SessionManager mgr(mgr_cb);
+        auto apply_cc = [&](TransportConfig& tc) {
+            if (opt.cc == "c4")
+                tc.congestion_control = CongestionControl::kC4;
+            else if (opt.cc == "cubic")
+                tc.congestion_control = CongestionControl::kCubic;
+            else if (opt.cc == "newreno")
+                tc.congestion_control = CongestionControl::kNewReno;
+            else
+                tc.congestion_control = CongestionControl::kBbr;
+        };
 
         if (!opt.relay.empty()) {
             // Client mode: publish to a relay (e.g. LAPS).
@@ -212,6 +226,7 @@ main(int argc, char** argv)
             ccfg.transport_config.tls_root_trust_filename = "";  // empty disables verification
             ccfg.transport_config.time_queue_max_duration = 10000;
             ccfg.transport_config.metrics_sample_ms = 500;
+            apply_cc(ccfg.transport_config);
             auto weak = mgr.AddTransport(ccfg, std::make_shared<ServerCallbacks>(st));
             auto session = weak.lock();
             if (!session) {
@@ -250,6 +265,7 @@ main(int argc, char** argv)
             cfg.transport_config.tls_key_filename = opt.key;
             cfg.transport_config.time_queue_max_duration = 10000;
             cfg.transport_config.metrics_sample_ms = 500;
+            apply_cc(cfg.transport_config);
             mgr.AddTransport(cfg, std::make_shared<ServerCallbacks>(st));
             std::cerr << "[pub] listening port=" << opt.port << " mode=" << opt.mode << " track=" << opt.ns
                       << "/" << opt.name << std::endl;

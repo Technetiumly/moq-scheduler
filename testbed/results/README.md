@@ -26,6 +26,8 @@ this repository. This directory keeps only summary CSVs for the paper and reprod
 | `summary_seq_redkayak_4M_ttl1k_n20.csv` | 1080p real RedKayak 4 Mbps, loss10 x `fifo` / `ttl1000`, n=20, DUR=15 |
 | `summary_dropcap_640_n20.csv` | Direct mode, 640x360, n=20: loss10 / loss20 x `fifo` / `keyframe2000` / `adaptive` / `adaptive_cap50` (GOP drop-ratio cap `--pb-drop-cap 0.5`) |
 | `summary_dropcap_aspen2M_loss10_n10.csv` / `_n20.csv` | 1080p Aspen 2 Mbps loss10 drop-cap ablation: `fifo`, `ttl1000`, `ttl2000` (+ cap30/cap50 at n=10), `adaptive`, `adaptive_cap50`, n=10 / n=20 |
+| `summary_cc_640_n20.csv` | 640x360 n=20 congestion-control comparison: loss10 / loss20 / bw1 x `fifo_bbr`, `keyframe_bbr`, `fifo_c4`, `keyframe_c4`, `keyframe_cubic` |
+| `summary_cc_aspen2M_1080p_n10.csv` / `_n20.csv` | 1080p Aspen 2 Mbps congestion-control comparison: loss10 / bw2 x `fifo_bbr`, `keyframe_bbr`, `fifo_c4`, `keyframe_c4_ttl1k`, `keyframe_c4_ttl2k`, n=10 / n=20 |
 | `summary_seq_aspen_2M.csv` / `_4M.csv` / `_8M.csv`, `summary_seq_redkayak_4M.csv` | Same real sequences with `keyframe(ttl2000)` comparison batch (bimodal on Aspen 2M loss10) |
 | `summary_seq_aspen_2M_ttl.csv` | 1080p Aspen 2 Mbps loss10 TTL sweep: `fifo`, `ttl1000..5000`, `adaptive`, n=10, DUR=15 |
 | `summary_multisub_loss10_bw1.csv` / `summary_multisub_loss10_loss20.csv` | Multi-subscriber mixed links (two subscribers per publisher), n=10, DUR=15 |

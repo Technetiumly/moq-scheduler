@@ -390,6 +390,81 @@ class TestDropCapClaims(unittest.TestCase):
         self.assertAlmostEqual(float(psnr10["psnr_t"]), 85.24, delta=0.05)
 
 
+class TestCongestionControlClaims(unittest.TestCase):
+    def test_640_c4_keyframe_large_loss_win_and_bw1_neutral(self):
+        _, rows = read_csv("summary_cc_640_n20.csv")
+        for profile in ["loss10", "loss20"]:
+            with self.subTest(profile=profile):
+                for field in ["p50_ms", "p95_ms"]:
+                    self.assertLess(
+                        metric_mean(rows, profile, "keyframe_c4", field),
+                        metric_mean(rows, profile, "keyframe_bbr", field),
+                    )
+                    self.assertLess(
+                        metric_mean(rows, profile, "keyframe_c4", field),
+                        metric_mean(rows, profile, "fifo_bbr", field),
+                    )
+                self.assertGreater(
+                    metric_mean(rows, profile, "keyframe_c4", "objects"),
+                    1.2 * metric_mean(rows, profile, "fifo_bbr", "objects"),
+                )
+        # C4 alone (fifo) does not deliver the scheduling win
+        self.assertGreater(
+            metric_mean(rows, "loss10", "fifo_c4", "p95_ms"),
+            0.95 * metric_mean(rows, "loss10", "fifo_bbr", "p95_ms"),
+        )
+        # capacity-limited bw1: C4 is neutral vs BBR
+        self.assertAlmostEqual(
+            metric_mean(rows, "bw1", "keyframe_c4", "p95_ms"),
+            metric_mean(rows, "bw1", "keyframe_bbr", "p95_ms"),
+            delta=0.05 * metric_mean(rows, "bw1", "keyframe_bbr", "p95_ms"),
+        )
+        _, psnr = read_csv("psnr_summary_extra.csv")
+        expected = {
+            "loss10_keyframe_c4": 98.88,
+            "loss10_fifo_bbr": 83.76,
+            "loss10_keyframe_bbr": 78.09,
+            "loss20_keyframe_c4": 66.65,
+            "loss20_fifo_bbr": 37.57,
+            "loss20_keyframe_bbr": 34.26,
+        }
+        for group, value in expected.items():
+            row = psnr_row(psnr, "cc_640_n20", group)
+            self.assertAlmostEqual(float(row["psnr_t"]), value, delta=0.05)
+
+    def test_1080p_c4_n20_quality_and_latency(self):
+        _, rows = read_csv("summary_cc_aspen2M_1080p_n20.csv")
+        for mode in ["keyframe_c4_ttl1k", "keyframe_c4_ttl2k"]:
+            with self.subTest(mode=mode):
+                self.assertLess(
+                    metric_mean(rows, "loss10", mode, "p50_ms"),
+                    metric_mean(rows, "loss10", "keyframe_bbr", "p50_ms"),
+                )
+                self.assertLess(
+                    metric_mean(rows, "loss10", mode, "p95_ms"),
+                    metric_mean(rows, "loss10", "keyframe_bbr", "p95_ms"),
+                )
+                self.assertGreater(
+                    metric_mean(rows, "loss10", mode, "objects"),
+                    1.2 * metric_mean(rows, "loss10", "keyframe_bbr", "objects"),
+                )
+        _, psnr = read_csv("psnr_summary_extra.csv")
+        expected = {
+            "loss10_fifo_bbr": 94.02,
+            "loss10_fifo_c4": 93.95,
+            "loss10_keyframe_bbr": 79.72,
+            "loss10_keyframe_c4_ttl1k": 97.73,
+            "loss10_keyframe_c4_ttl2k": 98.86,
+        }
+        for group, value in expected.items():
+            row = psnr_row(psnr, "cc_aspen2M_1080p_n20", group)
+            self.assertAlmostEqual(float(row["psnr_t"]), value, delta=0.05)
+        self.assertGreater(
+            float(psnr_row(psnr, "cc_aspen2M_1080p_n20", "loss10_keyframe_c4_ttl2k")["psnr_t"]),
+            float(psnr_row(psnr, "cc_aspen2M_1080p_n20", "loss10_keyframe_bbr")["psnr_t"]) + 10.0,
+        )
+
+
 class TestKernelNetemAndE2eClaims(unittest.TestCase):
     def test_moq_netem_direct_reductions(self):
         _, rows = read_csv("summary_moq_netem_direct_n10.csv")

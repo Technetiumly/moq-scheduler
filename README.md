@@ -48,6 +48,16 @@ Additional evaluations in `testbed/results/`:
   21.34 -> 18.09) and beats ttl2000 (67.37 dB, sd 24.24), but ttl1000 remains the most stable
   (80.75 dB, sd 14.21) with the lowest p95 (1020.6 ms). Capping mitigates but does not
   eliminate bimodality.
+- **QUIC congestion control (`--cc`) + keyframe scheduling**: replacing BBR with picoquic C4
+  improves loss-only profiles sharply when combined with keyframe-aware scheduling, while C4
+  alone (fifo) and rate-limited bw1 do not. 640x360 n=20: `keyframe(ttl2000)+C4` gives loss10
+  p50/p95 273.6/838.5 ms with 441.8 objects and PSNR_t 98.88 dB (BBR keyframe 666.6/1945.6 ms,
+  78.09 dB); loss20 1075.9/2080.3 ms, 241.2 objects, 66.65 dB (BBR keyframe 1289.5/4170.3 ms,
+  34.26 dB); bw1 matches BBR (1064.5/2204.9 ms). 1080p Aspen 2 Mbps loss10 n=20:
+  `keyframe(ttl2000)+C4` gives 183.3/692.9 ms, 446.6 objects, 98.86 dB; `ttl1000` gives
+  183.8/603.5 ms, 439.0 objects, 97.73 dB; BBR keyframe gives 281.2/964.6 ms, 340.6 objects,
+  79.72 dB. `fifo+C4` remains close to `fifo+BBR` (93.95 vs 94.02 dB), so the gain requires
+  the scheduling/priority interaction rather than the congestion controller alone.
 - **1080p real-sequence multi-bitrate** (NTIA/ITS Aspen 2/4/8 Mbps and RedKayak 4 Mbps;
   `fifo` vs `ttl1000`, n=20): p50 drops 57-76% and p95 drops 37-78% across loss10/bw2, with
   objects at 90-100% of fifo. PSNR_t on n=20 `ttl1000` changes by -12.81 to -1.35 dB
