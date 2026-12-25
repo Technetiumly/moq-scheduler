@@ -1,0 +1,16 @@
+group,total_runs,decodable_runs,usable_tl30,n_recv_mean,usable_psnr_t,usable_eff_fps,usable_freeze
+bw1_dgram,18,18,12,30.89,37.72,17.07,0.8
+bw1_hybrid_kf,20,20,20,51.1,24.84,6.68,0.92
+bw1_stream_fifo,20,20,20,173.4,57.22,14.37,0.52
+bw1_stream_kf,20,20,20,157.85,53.78,12.77,0.57
+clean_dgram,20,20,20,449.95,99.0,30.0,0.0
+clean_hybrid_kf,20,20,20,449.95,99.0,30.0,0.0
+clean_stream_fifo,20,20,20,449.95,99.0,30.0,0.0
+clean_stream_kf,20,20,20,449.95,99.0,30.0,0.0
+loss10_dgram,8,8,6,41.38,24.01,11.22,0.92
+loss10_hybrid_kf,20,20,20,106.5,28.98,8.81,0.88
+loss10_stream_fifo,20,20,20,302.2,83.79,24.43,0.19
+loss10_stream_kf,20,20,20,292.8,78.0,21.99,0.27
+loss20_hybrid_kf,20,20,10,6.2,29.27,6.33,0.91
+loss20_stream_fifo,20,20,20,68.55,36.3,6.49,0.78
+loss20_stream_kf,20,20,20,63.3,34.34,6.16,0.8

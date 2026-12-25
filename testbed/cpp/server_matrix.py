@@ -26,6 +26,9 @@ PROFILES = {
     "loss20": "--delay 60ms --jitter 15ms --loss 0.20 --reorder 0.03",
     "bw1": "--rate 1000000 --delay 50ms --jitter 10ms --loss 0.01 --reorder 0.01",
     "bw2": "--rate 2000000 --delay 50ms --jitter 10ms --loss 0.01 --reorder 0.01",
+    "bursty": "--profile /home/lvhaoyin/kf-exp/profiles/bursty_dl.toml",
+    "fluct": "--profile /home/lvhaoyin/kf-exp/profiles/fluct.toml",
+    "cellstep": "--profile /home/lvhaoyin/moq_bundle/shaper-src/profiles/cellular-step.toml",
 }
 
 
@@ -96,6 +99,14 @@ def parse_run(run_dir, sub_rc):
             pub_frames = int(m.group(1))
     except Exception:
         pass
+    reassembled = dropped = 0
+    try:
+        m = re.search(r"reassembled=(\d+) dropped=(\d+)",
+                      open(os.path.join(run_dir, "sub.log")).read())
+        if m:
+            reassembled, dropped = int(m.group(1)), int(m.group(2))
+    except Exception:
+        pass
     return {
         "objects": objs,
         "bytes": total_bytes,
@@ -104,6 +115,8 @@ def parse_run(run_dir, sub_rc):
         "kf_p50_ms": pct(kf_lats, 0.5),
         "kf_p95_ms": pct(kf_lats, 0.95),
         "pub_frames": pub_frames,
+        "reassembled": reassembled,
+        "dropped": dropped,
         "sub_rc": sub_rc,
     }
 
@@ -122,7 +135,7 @@ def run_one(cfg, lane, variant, rep):
     bin_dir = cfg["bin"]
     h264 = cfg["media"]
     shaper_args = PROFILES[profile]
-    mode_args = extra.split() if (mode != "fifo" and extra) else []
+    mode_args = extra.split() if extra else []
 
     pub_log = open(os.path.join(run_dir, "pub.log"), "w")
     sub_log = open(os.path.join(run_dir, "sub.log"), "w")
@@ -208,7 +221,8 @@ def worker(cfg, lanes_q, job, out_lock, rows, csv_path):
         with open(csv_path, "a", newline="") as f:
             w = csv.DictWriter(f, fieldnames=["profile", "mode", "rep", "objects", "bytes",
                                               "p50_ms", "p95_ms", "kf_p50_ms", "kf_p95_ms",
-                                              "pub_frames", "sub_rc", "dir"])
+                                              "pub_frames", "reassembled", "dropped",
+                                              "sub_rc", "dir"])
             w.writerow({k: res.get(k) for k in w.fieldnames})
         print("{profile} {mode} r{rep}: objs={objects} p50={p50_ms} p95={p95_ms} "
               "kf50={kf_p50_ms} kf95={kf_p95_ms} rc={sub_rc}".format(**res), flush=True)
@@ -274,7 +288,8 @@ def main():
     with open(csv_path, "w", newline="") as f:
         csv.DictWriter(f, fieldnames=["profile", "mode", "rep", "objects", "bytes",
                                       "p50_ms", "p95_ms", "kf_p50_ms", "kf_p95_ms",
-                                      "pub_frames", "sub_rc", "dir"]).writeheader()
+                                      "pub_frames", "reassembled", "dropped",
+                                      "sub_rc", "dir"]).writeheader()
 
     jobs = []
     profiles = [p.strip() for p in args.profiles.split(",") if p.strip()]
@@ -329,9 +344,10 @@ def main():
             def mean(k):
                 v = [float(r[k]) for r in rs if r.get(k) is not None]
                 return sum(v) / len(v) if v else float("nan")
-            print("{} {}: n={} objects={:.1f} pub={:.1f} p50={:.1f}ms p95={:.1f}ms "
-                  "kf_p50={:.1f}ms kf_p95={:.1f}ms".format(
+            print("{} {}: n={} objects={:.1f} pub={:.1f} reassembled={:.1f} dropped={:.1f} "
+                  "p50={:.1f}ms p95={:.1f}ms kf_p50={:.1f}ms kf_p95={:.1f}ms".format(
                       profile, mode, len(rs), mean("objects"), mean("pub_frames"),
+                      mean("reassembled"), mean("dropped"),
                       mean("p50_ms"), mean("p95_ms"), mean("kf_p50_ms"), mean("kf_p95_ms")))
 
 

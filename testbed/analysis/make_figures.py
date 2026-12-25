@@ -160,14 +160,13 @@ def fig_ablation():
 
 
 def fig_relay():
-    profiles = [("loss10", "compare_final_loss10.csv"),
-                ("loss20", "compare_final_loss20.csv")]
+    rows = load_csv("compare_final_stock_n20.csv")
     fig, axes = plt.subplots(1, 2, figsize=(8.4, 3.3))
-    for ax, (prof, fn) in zip(axes, profiles):
-        rows = load_csv(fn)
+    for ax, prof in zip(axes, ["loss10", "loss20"]):
         p50, p95 = [], []
         for mode in ("fifo", "keyframe"):
-            rr = [r for r in rows if r["mode"] == mode and int(r["objects"]) > 0]
+            rr = [r for r in rows if r["profile"] == prof and r["mode"] == mode
+                  and int(r["objects"]) > 0]
             p50.append(mean_col(rr, "p50_ms"))
             p95.append(mean_col(rr, "p95_ms"))
         x = np.arange(2)
@@ -175,7 +174,7 @@ def fig_relay():
         ax.bar(x - w / 2, p50, w, color="#bdbdbd", label="p50")
         ax.bar(x + w / 2, p95, w, color=COL_KF, label="p95")
         ax.set_xticks(x, ["fifo", "keyframe\n(ttl2000)"], fontsize=8)
-        ax.set_title(f"LAPS relay, {prof}")
+        ax.set_title(f"stock LAPS relay, {prof} (n=20)")
         ax.set_ylabel("latency (ms)")
     axes[0].legend(frameon=False, fontsize=8)
     fig.tight_layout()

@@ -5,6 +5,8 @@
 #include <fstream>
 #include <iterator>
 #include <optional>
+#include <span>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -174,5 +176,81 @@ inline std::optional<uint64_t> parse_sei_ts(const std::vector<uint8_t>& data)
     }
     return std::nullopt;
 }
+
+
+// Application-level fragmentation for MoQ datagram objects (QUIC DATAGRAM is
+// limited to ~1280 bytes and cannot carry a whole video frame).
+namespace datagram {
+
+inline constexpr uint32_t kMagic = 0x4B464447u;  // "KFDG"
+inline constexpr uint8_t kVersion = 1;
+inline constexpr uint8_t kFlagKeyframe = 0x01;
+inline constexpr size_t kHeaderSize = 4 + 1 + 1 + 8 + 8 + 4 + 4 + 4;
+
+struct FragmentHeader
+{
+    uint8_t flags = 0;
+    uint64_t group_id = 0;
+    uint64_t frame_object_id = 0;
+    uint32_t frag_index = 0;
+    uint32_t frag_count = 0;
+    uint32_t total_size = 0;
+};
+
+inline void put_u32(std::vector<uint8_t>& out, uint32_t v)
+{
+    for (int i = 3; i >= 0; --i) out.push_back(static_cast<uint8_t>((v >> (8 * i)) & 0xFF));
+}
+inline void put_u64(std::vector<uint8_t>& out, uint64_t v)
+{
+    for (int i = 7; i >= 0; --i) out.push_back(static_cast<uint8_t>((v >> (8 * i)) & 0xFF));
+}
+inline uint32_t get_u32(const uint8_t* p)
+{
+    return (static_cast<uint32_t>(p[0]) << 24) | (static_cast<uint32_t>(p[1]) << 16) |
+           (static_cast<uint32_t>(p[2]) << 8) | static_cast<uint32_t>(p[3]);
+}
+inline uint64_t get_u64(const uint8_t* p)
+{
+    uint64_t v = 0;
+    for (int i = 0; i < 8; ++i) v = (v << 8) | p[i];
+    return v;
+}
+
+inline std::vector<uint8_t> make_fragment(const FragmentHeader& h, const uint8_t* data, size_t len)
+{
+    std::vector<uint8_t> out;
+    out.reserve(kHeaderSize + len);
+    put_u32(out, kMagic);
+    out.push_back(kVersion);
+    out.push_back(h.flags);
+    put_u64(out, h.group_id);
+    put_u64(out, h.frame_object_id);
+    put_u32(out, h.frag_index);
+    put_u32(out, h.frag_count);
+    put_u32(out, h.total_size);
+    out.insert(out.end(), data, data + len);
+    return out;
+}
+
+inline std::optional<FragmentHeader> parse_fragment(const uint8_t* data,
+                                                    size_t len,
+                                                    size_t& payload_offset)
+{
+    if (len < kHeaderSize || get_u32(data) != kMagic || data[4] != kVersion) {
+        return std::nullopt;
+    }
+    FragmentHeader h;
+    h.flags = data[5];
+    h.group_id = get_u64(data + 6);
+    h.frame_object_id = get_u64(data + 14);
+    h.frag_index = get_u32(data + 22);
+    h.frag_count = get_u32(data + 26);
+    h.total_size = get_u32(data + 30);
+    payload_offset = kHeaderSize;
+    return h;
+}
+
+}  // namespace datagram
 
 }  // namespace kf

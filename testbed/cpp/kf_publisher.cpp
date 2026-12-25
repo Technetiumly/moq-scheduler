@@ -85,6 +85,9 @@ struct Options
     std::string metrics_trace;
     std::string prefix_trace;
     double rate_quantile = 0.0;
+    bool datagram = false;
+    bool hybrid = false;
+    int max_datagram_payload = 1100;
 };
 
 Options
@@ -144,6 +147,12 @@ parse_args(int argc, char** argv)
             o.prefix_trace = next();
         else if (a == "--prefix-rate-quantile")
             o.rate_quantile = std::stod(next());
+        else if (a == "--datagram")
+            o.datagram = true;
+        else if (a == "--hybrid")
+            o.hybrid = true;
+        else if (a == "--max-datagram-payload")
+            o.max_datagram_payload = std::stoi(next());
     }
     return o;
 }
@@ -163,6 +172,7 @@ struct PublisherState
     std::mutex metrics_mu;
     std::ofstream metrics_trace;
     std::deque<double> rate_samples;
+    TrackMode track_mode = TrackMode::kStream;
 };
 
 class ServerCallbacks : public Session::Callbacks
@@ -183,7 +193,7 @@ class ServerCallbacks : public Session::Callbacks
                                                                  const SubscribeAttributes&) override
     {
         auto handler = PublishTrackHandler::Create(track_full_name,
-                                                   TrackMode::kStream,
+                                                   st_->track_mode,
                                                    st_->publisher_priority,
                                                    st_->object_priority,
                                                    st_->default_ttl,
@@ -255,6 +265,7 @@ main(int argc, char** argv)
         std::cerr << "[pub] loaded " << frames.size() << " frames from " << opt.h264 << std::endl;
 
         auto st = std::make_shared<PublisherState>();
+        st->track_mode = opt.datagram ? TrackMode::kDatagram : TrackMode::kStream;
         if (!opt.metrics_trace.empty()) {
             st->metrics_trace.open(opt.metrics_trace);
             if (st->metrics_trace.is_open()) {
@@ -303,7 +314,7 @@ main(int argc, char** argv)
             }
             FullTrackName ftn{ TrackNamespace{ { opt.ns } }, AsOwnedBytes(opt.name) };
             auto handler = PublishTrackHandler::Create(ftn,
-                                                       TrackMode::kStream,
+                                                       st->track_mode,
                                                        st->publisher_priority,
                                                        st->object_priority,
                                                        st->default_ttl,
@@ -487,7 +498,7 @@ main(int argc, char** argv)
                     }
                 }
                 if (have_group) {
-                    {
+                    if (!opt.datagram || opt.hybrid) {
                         std::lock_guard lk(st->mu);
                         for (auto& h : st->handlers) {
                             h->EndSubgroup(prev_group, pb_sub, true);
@@ -541,18 +552,52 @@ main(int argc, char** argv)
                            fr.data.begin() + static_cast<std::ptrdiff_t>(fr.sei_pos),
                            fr.data.end());
 
-            ObjectHeaders h{};
-            h.group_id = group_id;
-            h.object_id = object_id;
-            h.subgroup_id = subgroup;
-            h.payload_length = payload.size();
-            h.priority = priority;
-            h.ttl = ttl;
-            h.status = ObjectStatus::kAvailable;
-            h.track_mode = TrackMode::kStream;
-
             bool published = false;
-            {
+            const bool frame_datagram = (opt.datagram || opt.hybrid) && !(opt.hybrid && fr.keyframe);
+            if (frame_datagram) {
+                const size_t max_payload = static_cast<size_t>(std::max(1, opt.max_datagram_payload));
+                const uint32_t frag_count = static_cast<uint32_t>(
+                    (payload.size() + max_payload - 1) / max_payload);
+                kf::datagram::FragmentHeader fh;
+                fh.flags = fr.keyframe ? kf::datagram::kFlagKeyframe : 0;
+                fh.group_id = group_id;
+                fh.frame_object_id = object_id;
+                fh.frag_count = frag_count;
+                fh.total_size = static_cast<uint32_t>(payload.size());
+                for (uint32_t fi = 0; fi < frag_count; ++fi) {
+                    const size_t off = static_cast<size_t>(fi) * max_payload;
+                    const size_t len = std::min(max_payload, payload.size() - off);
+                    fh.frag_index = fi;
+                    auto dgram = kf::datagram::make_fragment(fh, payload.data() + off, len);
+                    ObjectHeaders h{};
+                    h.group_id = group_id;
+                    h.object_id = object_id * 65536ull + fi;
+                    h.subgroup_id = 0;
+                    h.payload_length = dgram.size();
+                    h.priority = priority;
+                    h.ttl = ttl;
+                    h.status = ObjectStatus::kAvailable;
+                    h.track_mode = TrackMode::kDatagram;
+                    std::lock_guard lk(st->mu);
+                    for (auto& hd : st->handlers) {
+                        if (hd->CanPublish()) {
+                            auto status = hd->PublishObject(
+                                h, BytesSpan(dgram.data(), dgram.size()));
+                            if (status == PublishTrackHandler::PublishObjectStatus::kOk) published = true;
+                        }
+                    }
+                }
+            } else {
+                ObjectHeaders h{};
+                h.group_id = group_id;
+                h.object_id = object_id;
+                h.subgroup_id = subgroup;
+                h.payload_length = payload.size();
+                h.priority = priority;
+                h.ttl = ttl;
+                h.status = ObjectStatus::kAvailable;
+                h.track_mode = TrackMode::kStream;
+
                 std::lock_guard lk(st->mu);
                 for (auto& hd : st->handlers) {
                     if (hd->CanPublish()) {
@@ -562,7 +607,7 @@ main(int argc, char** argv)
                 }
             }
 
-            if (split && fr.keyframe) {
+            if ((!opt.datagram || opt.hybrid) && split && fr.keyframe) {
                 std::lock_guard lk(st->mu);
                 for (auto& hd : st->handlers) {
                     hd->EndSubgroup(group_id, i_sub, true);
@@ -587,7 +632,7 @@ main(int argc, char** argv)
             }
         }
 
-        {
+        if (!opt.datagram || opt.hybrid) {
             std::lock_guard lk(st->mu);
             for (auto& h : st->handlers) {
                 if (split) {

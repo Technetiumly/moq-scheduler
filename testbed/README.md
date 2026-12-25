@@ -306,6 +306,16 @@ better to the paper's frame-to-Subgroup description than moq-dev's Broadcast/Tra
   `{ts_us, object_id, group_id, subgroup_id, priority, size, action, reason}`.
 - **Keyframe survival**: fraction of I frames with `action==forward`.
 
+## 2026-12-25 Extended Implementations
+
+- `kf_publisher --datagram --max-datagram-payload 1100` fragments objects with the 34-byte `KFDG` header; `kf_subscriber --reassembly-timeout-ms 2000` reassembles by `(group_id, frame_object_id)` and reports `reassembled=`/`dropped=`.
+- `kf_publisher --hybrid` sends keyframes over reliable stream and P/B over datagrams (requires per-object `track_mode` switching in libquicr; see `cpp/patches/libquicr-priority-hybrid-ttl.patch`).
+- Object-level priority now reaches picoquic: stream creation uses `ObjectHeaders.priority` and `Enqueue` updates stream priority via `picoquic_set_stream_priority`.
+- Per-object TTL is carried on the wire as object extension `0x7E01` (2-byte big-endian ms); `cpp/patches/laps-wire-ttl.patch` adds encode/decode plus LAPS propagation, with `LAPS_RELAY_TTL_POLICY` kept as fallback.
+- New shaper profiles: `fluct` (2 Mbps -> 400 kbps at 5 s -> 2 Mbps at 10 s) and `bursty` (2 Mbps + 5-packet/20 ms batches, 600 kbps between 7-12 s).
+- Runner additions: `server_matrix.py` accepts `bursty`/`fluct` profiles and records `reassembled`/`dropped`; `server_relay_matrix.py --wire-ttl` runs the relay without `LAPS_RELAY_TTL_POLICY` mapping.
+- Results: `results/summary_{dgram_n20,objprio_n10,relay_wirettl_n20,relay_legacy_n20,scenario_n20,newbase_n20}.csv`, `results/psnr_summary_dgram_n20_usable.csv`, `results/stats_{groups,tests}.csv`, `results/pareto_frontier.csv`, `results/queue_bounds.csv`.
+
 ## Differentiation From Existing Work
 
 `moq-dev/moq` already has track-level priority, fair link allocation, max-delay/live-edge

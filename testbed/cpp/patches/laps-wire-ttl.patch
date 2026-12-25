@@ -1,0 +1,202 @@
+--- a/src/subscribe_handler.cc
++++ b/src/subscribe_handler.cc
+@@ -9,6 +9,7 @@
+ 
+ #include <quicr/handlers/forwarding_subscribe_track_handler.h>
+ #include <quicr/messages/message_serialisation.h>
++#include <quicr/messages/object.h>
+ #include <quicr/session.h>
+ #include <cstdlib>
+ 
+@@ -311,7 +312,10 @@
+                 if (object.headers.group_id >= pub_handler->start_location_.group &&
+                     object.headers.object_id >= pub_handler->start_location_.object) {
+                     auto fwd_headers = object_headers;
+-                    if (RelayTtlPolicyEnabled()) {
++                    if (!fwd_headers.ttl.has_value()) {
++                        fwd_headers.ttl = quicr::ObjectTtlFromExtensions(fwd_headers.extensions);
++                    }
++                    if (!fwd_headers.ttl.has_value() && RelayTtlPolicyEnabled()) {
+                         const bool is_keyframe =
+                           fwd_headers.priority.has_value() && *fwd_headers.priority <= 10;
+                         fwd_headers.ttl = static_cast<std::uint16_t>(is_keyframe ? 5000 : 2000);
+@@ -460,6 +464,11 @@
+ 
+             const bool is_first_object = !subgroup.saw_first_object;
+             const auto object_id = *subgroup.next_object_id;
++
++            if (const auto object_ttl = quicr::ObjectTtlFromExtensions(obj.extensions);
++                object_ttl.has_value()) {
++                subgroup.ttl = *object_ttl;
++            }
+ 
+             ObjectReceived({ group_id,
+                              object_id,
+@@ -865,11 +874,16 @@
+                 std::optional<uint8_t> fwd_priority;
+                 std::optional<uint32_t> fwd_ttl;
+                 const auto sg_it = open_subgroups_.find({ group_id, subgroup_id });
+-                if (sg_it != open_subgroups_.end() && sg_it->second.priority.has_value()) {
+-                    fwd_priority = *sg_it->second.priority;
+-                    if (RelayTtlPolicyEnabled()) {
+-                        fwd_ttl = (*fwd_priority <= 10) ? 5000u : 2000u;
++                if (sg_it != open_subgroups_.end()) {
++                    if (sg_it->second.priority.has_value()) {
++                        fwd_priority = *sg_it->second.priority;
+                     }
++                    if (sg_it->second.ttl.has_value()) {
++                        fwd_ttl = *sg_it->second.ttl;
++                    }
++                }
++                if (!fwd_ttl.has_value() && RelayTtlPolicyEnabled() && fwd_priority.has_value()) {
++                    fwd_ttl = (*fwd_priority <= 10) ? 5000u : 2000u;
+                 }
+                 pub_handler->ForwardPublishedData(
+                   is_new_stream, group_id, subgroup_id, data, fwd_ttl, fwd_priority);
+--- a/src/subscribe_handler.h
++++ b/src/subscribe_handler.h
+@@ -143,6 +143,7 @@
+         {
+             std::optional<quicr::messages::StreamHeaderProperties> properties;
+             std::optional<std::uint8_t> priority;
++            std::optional<std::uint32_t> ttl;
+             quicr::StreamBuffer<std::uint8_t> buffer;
+             std::optional<std::uint64_t> next_object_id;
+             bool saw_first_object{ false };
+--- a/dependencies/libquicr/include/quicr/messages/object.h
++++ b/dependencies/libquicr/include/quicr/messages/object.h
+@@ -16,6 +16,28 @@
+      * decoded unsigned integer; odd-numbered types contain opaque bytes.
+      */
+     using Extensions = std::map<uint64_t, std::vector<std::vector<uint8_t>>>;
++
++    /// Experimental object-scope extension carrying the object TTL in milliseconds.
++    inline constexpr std::uint64_t kObjectTtlExtensionType = 0x7E01;
++
++    inline std::optional<std::uint16_t> ObjectTtlFromExtensions(const std::optional<Extensions>& extensions)
++    {
++        if (!extensions.has_value()) {
++            return std::nullopt;
++        }
++        const auto it = extensions->find(kObjectTtlExtensionType);
++        if (it == extensions->end() || it->second.empty() || it->second.front().size() != 2) {
++            return std::nullopt;
++        }
++        const auto& value = it->second.front();
++        return static_cast<std::uint16_t>((static_cast<std::uint16_t>(value[0]) << 8) | value[1]);
++    }
++
++    inline void SetObjectTtlExtension(Extensions& extensions, std::uint16_t ttl_ms)
++    {
++        extensions[kObjectTtlExtensionType] = { std::vector<std::uint8_t>{
++          static_cast<std::uint8_t>(ttl_ms >> 8), static_cast<std::uint8_t>(ttl_ms & 0xFF) } };
++    }
+ 
+     /**
+      * @brief Track mode object of object published or received
+--- a/dependencies/libquicr/src/publish_track_handler.cpp
++++ b/dependencies/libquicr/src/publish_track_handler.cpp
+@@ -55,7 +55,9 @@
+       bool is_new_stream,
+       uint64_t group_id,
+       uint64_t subgroup_id,
+-      std::shared_ptr<const std::vector<uint8_t>> data)
++      std::shared_ptr<const std::vector<uint8_t>> data,
++      std::optional<uint32_t> ttl_ms,
++      std::optional<uint8_t> priority)
+     {
+         std::lock_guard lock(binding_operation_mutex_);
+ 
+@@ -149,7 +151,9 @@
+             }
+         }
+ 
+-        auto result = session->Enqueue(GetConnection(), stream, data, GetPublishObjectPriority(), default_ttl_, eflags);
++        const auto fwd_priority = priority.value_or(GetPublishObjectPriority());
++        const auto fwd_ttl = ttl_ms.value_or(default_ttl_);
++        auto result = session->Enqueue(GetConnection(), stream, data, fwd_priority, fwd_ttl, eflags);
+ 
+         if (!result) {
+             return PublishObjectStatus::kSubgroupClosed;
+@@ -293,14 +297,22 @@
+ 
+         object_msg_buffer_.clear();
+ 
++        auto object_extensions = object_headers.extensions;
++        if (object_headers.ttl.has_value()) {
++            if (!object_extensions.has_value()) {
++                object_extensions.emplace();
++            }
++            SetObjectTtlExtension(*object_extensions, *object_headers.ttl);
++        }
++
+         switch (default_track_mode_) {
+             case TrackMode::kDatagram: {
+                 messages::ObjectDatagram object;
+                 object.group_id = object_headers.group_id;
+                 object.object_id = object_headers.object_id;
+-                object.priority = GetPublisherPriority();
++                object.priority = object_headers.priority.value_or(GetPublisherPriority());
+                 object.track_alias = GetTrackAlias().value();
+-                object.extensions = object_headers.extensions;
++                object.extensions = object_extensions;
+                 object.immutable_extensions = object_headers.immutable_extensions;
+                 object.payload.assign(data.begin(), data.end());
+                 object_msg_buffer_ << object;
+@@ -319,7 +331,7 @@
+                         subgroup_hdr.subgroup_id = object_headers.subgroup_id;
+                     }
+ 
+-                    subgroup_hdr.publisher_priority = GetPublisherPriority();
++                    subgroup_hdr.publisher_priority = object_headers.priority.value_or(GetPublisherPriority());
+                     subgroup_hdr.track_alias = GetTrackAlias().value();
+                     object_msg_buffer_ << subgroup_hdr;
+                 }
+@@ -328,7 +340,7 @@
+                 object.object_delta = object_id_delta;
+                 object.object_status = object_headers.status;
+                 object.properties.emplace(properties);
+-                object.extensions = object_headers.extensions;
++                object.extensions = object_extensions;
+                 object.immutable_extensions = object_headers.immutable_extensions;
+                 object.payload.assign(data.begin(), data.end());
+                 object_msg_buffer_ << object;
+@@ -340,7 +352,7 @@
+           session->Enqueue(GetConnection(),
+                            stream,
+                            std::make_shared<std::vector<uint8_t>>(object_msg_buffer_.begin(), object_msg_buffer_.end()),
+-                           GetPublishObjectPriority(),
++                           object_headers.priority.value_or(GetPublishObjectPriority()),
+                            ttl,
+                            eflags);
+ 
+--- a/dependencies/libquicr/src/session.cpp
++++ b/dependencies/libquicr/src/session.cpp
+@@ -2271,6 +2271,8 @@
+                         std::move(partial.extensions),
+                         std::move(partial.immutable_extensions) };
+ 
++            headers.ttl = ObjectTtlFromExtensions(headers.extensions);
++
+             buffer.ResetAnyB();
+             *next_object_id += 1;
+         }
+--- a/dependencies/libquicr/src/subscribe_track_handler.cpp
++++ b/dependencies/libquicr/src/subscribe_track_handler.cpp
+@@ -53,6 +53,7 @@
+             subscribe_track_metrics_.objects_received++;
+             subscribe_track_metrics_.bytes_received += msg.payload.size();
+ 
++            const auto object_ttl = ObjectTtlFromExtensions(msg.extensions);
+             ObjectReceived(
+               {
+                 msg.group_id,
+@@ -61,7 +62,7 @@
+                 msg.payload.size(),
+                 ObjectStatus::kAvailable,
+                 msg.priority,
+-                std::nullopt,
++                object_ttl,
+                 TrackMode::kDatagram,
+                 std::move(msg.extensions),
+                 std::move(msg.immutable_extensions),

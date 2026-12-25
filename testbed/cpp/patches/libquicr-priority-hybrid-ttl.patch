@@ -1,0 +1,190 @@
+--- a/include/quicr/messages/object.h
++++ b/include/quicr/messages/object.h
+@@ -16,6 +16,28 @@
+      * decoded unsigned integer; odd-numbered types contain opaque bytes.
+      */
+     using Extensions = std::map<uint64_t, std::vector<std::vector<uint8_t>>>;
++
++    /// Experimental object-scope extension carrying the object TTL in milliseconds.
++    inline constexpr std::uint64_t kObjectTtlExtensionType = 0x7E01;
++
++    inline std::optional<std::uint16_t> ObjectTtlFromExtensions(const std::optional<Extensions>& extensions)
++    {
++        if (!extensions.has_value()) {
++            return std::nullopt;
++        }
++        const auto it = extensions->find(kObjectTtlExtensionType);
++        if (it == extensions->end() || it->second.empty() || it->second.front().size() != 2) {
++            return std::nullopt;
++        }
++        const auto& value = it->second.front();
++        return static_cast<std::uint16_t>((static_cast<std::uint16_t>(value[0]) << 8) | value[1]);
++    }
++
++    inline void SetObjectTtlExtension(Extensions& extensions, std::uint16_t ttl_ms)
++    {
++        extensions[kObjectTtlExtensionType] = { std::vector<std::uint8_t>{
++          static_cast<std::uint8_t>(ttl_ms >> 8), static_cast<std::uint8_t>(ttl_ms & 0xFF) } };
++    }
+ 
+     /**
+      * @brief Track mode object of object published or received
+--- a/src/publish_track_handler.cpp
++++ b/src/publish_track_handler.cpp
+@@ -271,6 +271,10 @@
+         std::shared_ptr<Stream> stream;
+         std::optional<messages::StreamHeaderProperties> subgroup_properties;
+ 
++        if (object_headers.track_mode.has_value() && object_headers.track_mode != default_track_mode_) {
++            SetDefaultTrackMode(*object_headers.track_mode);
++        }
++
+         if (default_track_mode_ == TrackMode::kStream) {
+             // If this is the first time this group/subgroup has been seen, then a new stream is required
+             auto group_it = stream_info_by_group_.find(object_headers.group_id);
+@@ -285,8 +289,8 @@
+             if (subgroup_it == group_it->second.end()) {
+                 const auto properties = stream_mode ? *stream_mode : GetStreamMode().value();
+                 is_stream_header_needed = true;
+-                stream =
+-                  session->CreateStream(std::static_pointer_cast<PublishTrackHandler>(shared_from_this()), connection);
++                stream = session->CreateStream(
++                  std::static_pointer_cast<PublishTrackHandler>(shared_from_this()), connection, object_headers.priority);
+                 publish_track_metrics_.opened_streams++;
+ 
+                 auto& subgroup_map = stream_info_by_group_[object_headers.group_id];
+@@ -316,16 +320,20 @@
+             stream = subgroup_it->second.stream;
+         }
+ 
+-        if (object_headers.track_mode.has_value() && object_headers.track_mode != default_track_mode_) {
+-            SetDefaultTrackMode(*object_headers.track_mode);
+-        }
+-
+         publish_track_metrics_.bytes_published += data.size();
+         publish_track_metrics_.objects_published++;
+ 
+         Transport::EnqueueFlags eflags;
+ 
+         object_msg_buffer_.clear();
++
++        auto object_extensions = object_headers.extensions;
++        if (object_headers.ttl.has_value()) {
++            if (!object_extensions.has_value()) {
++                object_extensions.emplace();
++            }
++            SetObjectTtlExtension(*object_extensions, *object_headers.ttl);
++        }
+ 
+         switch (default_track_mode_) {
+             case TrackMode::kDatagram: {
+@@ -334,7 +342,7 @@
+                 object.object_id = object_headers.object_id;
+                 object.priority = object_headers.priority.value_or(GetPublisherPriority());
+                 object.track_alias = GetTrackAlias().value();
+-                object.extensions = object_headers.extensions;
++                object.extensions = object_extensions;
+                 object.immutable_extensions = object_headers.immutable_extensions;
+                 object.payload.assign(data.begin(), data.end());
+                 object_msg_buffer_ << object;
+@@ -362,7 +370,7 @@
+                 object.object_delta = object_id_delta;
+                 object.object_status = object_headers.status;
+                 object.properties.emplace(properties);
+-                object.extensions = object_headers.extensions;
++                object.extensions = object_extensions;
+                 object.immutable_extensions = object_headers.immutable_extensions;
+                 object.payload.assign(data.begin(), data.end());
+                 object_msg_buffer_ << object;
+--- a/include/quicr/session.h
++++ b/include/quicr/session.h
+@@ -1056,7 +1056,8 @@
+          * @return Shared handle to the created stream.
+          */
+         std::shared_ptr<Stream> CreateStream(const std::shared_ptr<PublishTrackHandler>& handler,
+-                                             const std::shared_ptr<Connection>& connection);
++                                             const std::shared_ptr<Connection>& connection,
++                                             std::optional<std::uint8_t> object_priority = std::nullopt);
+ 
+         /**
+          * @brief Send published data.
+--- a/src/session.cpp
++++ b/src/session.cpp
+@@ -2342,6 +2342,8 @@
+                         std::move(partial.extensions),
+                         std::move(partial.immutable_extensions) };
+ 
++            headers.ttl = ObjectTtlFromExtensions(headers.extensions);
++
+             buffer.ResetAnyB();
+             *next_object_id += 1;
+         }
+@@ -2700,7 +2702,8 @@
+     }
+ 
+     std::shared_ptr<Stream> Session::CreateStream(const std::shared_ptr<PublishTrackHandler>& handler,
+-                                                  const std::shared_ptr<Connection>& connection)
++                                                  const std::shared_ptr<Connection>& connection,
++                                                  std::optional<std::uint8_t> object_priority)
+     {
+         if (handler == nullptr) {
+             throw std::invalid_argument("Handler cannot be null");
+@@ -2710,8 +2713,8 @@
+             throw std::invalid_argument("Connection cannot be null");
+         }
+ 
+-        const auto stream =
+-          quic_transport_->CreateDataStream(connection, handler->GetPublishObjectPriority(), handler->tx_metrics_);
++        const auto priority = object_priority.value_or(handler->GetPublishObjectPriority());
++        const auto stream = quic_transport_->CreateDataStream(connection, priority, handler->tx_metrics_);
+         stream->tx_handler = handler;
+         return stream;
+     }
+--- a/src/transport_picoquic.cpp
++++ b/src/transport_picoquic.cpp
+@@ -1550,7 +1550,17 @@
+             return false;
+         }
+ 
+-        pq_stream->priority = priority; // Match object priority for next stream create
++        if (pq_stream->priority != priority) {
++            pq_stream->priority = priority;
++            const auto stream_id = pq_stream->GetStreamId();
++            RunPqFunction(pq_connection->shard_idx, [pq_connection, stream_id, priority]() {
++                if (pq_connection->pq_cnx != nullptr) {
++                    picoquic_set_stream_priority(
++                      pq_connection->pq_cnx, stream_id, ToPicoquicDataPriority(priority));
++                }
++                return 0;
++            });
++        }
+ 
+         StreamAction stream_action{ StreamAction::kNoAction };
+ 
+@@ -2872,6 +2882,7 @@
+ {
+     const auto stream = CreateStreamOnPqThread(
+       connection, false /* unidirectional */, ToPicoquicDataPriority(priority), std::move(tx_metrics));
++    stream->priority = priority;
+ 
+     QUICR_LOGGER_DEBUG(
+       logger, "Created data stream_id: {}, pri: {}", stream->GetStreamId(), static_cast<int>(priority));
+--- a/src/subscribe_track_handler.cpp
++++ b/src/subscribe_track_handler.cpp
+@@ -49,6 +49,7 @@
+             subscribe_track_metrics_.objects_received++;
+             subscribe_track_metrics_.bytes_received += msg.payload.size();
+ 
++            const auto object_ttl = ObjectTtlFromExtensions(msg.extensions);
+             ObjectReceived(
+               {
+                 msg.group_id,
+@@ -57,7 +58,7 @@
+                 msg.payload.size(),
+                 ObjectStatus::kAvailable,
+                 msg.priority,
+-                std::nullopt,
++                object_ttl,
+                 TrackMode::kDatagram,
+                 std::move(msg.extensions),
+                 std::move(msg.immutable_extensions),

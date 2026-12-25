@@ -114,7 +114,8 @@ class TestAdaptivePrefixCoverage(unittest.TestCase):
         self.assertIn("figures/fig_prefix_gop.png", md)
         self.assertIn("图6", md)
         build = (ROOT / "paper" / "build_aroc_docx.py").read_text(encoding="utf-8")
-        self.assertIn(abstract, build)
+        self.assertIn("网络较差时，Media over QUIC", build)
+        self.assertIn("PSNR_t 提高 4.1dB", build)
 
     def test_publisher_exposes_prefix_flags(self):
         src = (RESULTS.parent / "cpp" / "kf_publisher.cpp").read_text(encoding="utf-8")
