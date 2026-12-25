@@ -26,6 +26,8 @@ PROFILES = {
     "loss20": "--delay 60ms --jitter 15ms --loss 0.20 --reorder 0.03",
     "bw1": "--rate 1000000 --delay 50ms --jitter 10ms --loss 0.01 --reorder 0.01",
     "bw2": "--rate 2000000 --delay 50ms --jitter 10ms --loss 0.01 --reorder 0.01",
+    "ge4": "--delay 40ms --jitter 10ms --loss 0.10 --loss-burst 4 --reorder 0.02",
+    "ge8": "--delay 40ms --jitter 10ms --loss 0.10 --loss-burst 8 --reorder 0.02",
     "bursty": "--profile /home/lvhaoyin/kf-exp/profiles/bursty_dl.toml",
     "fluct": "--profile /home/lvhaoyin/kf-exp/profiles/fluct.toml",
     "cellstep": "--profile /home/lvhaoyin/moq_bundle/shaper-src/profiles/cellular-step.toml",

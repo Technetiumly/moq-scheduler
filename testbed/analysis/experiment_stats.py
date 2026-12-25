@@ -24,7 +24,18 @@ TAGS = [
     "relay_legacy_n20",
     "scenario_n20",
     "newbase_n20",
+    "multiflow_n10",
+    "correl_n20",
 ]
+
+CROSS_PAIRS = {
+    "correl_n20": [
+        ("ge4", "keyframe2k", "loss10", "keyframe2k"),
+        ("ge8", "keyframe2k", "loss10", "keyframe2k"),
+        ("ge4", "fifo", "loss10", "fifo"),
+        ("ge8", "fifo", "loss10", "fifo"),
+    ],
+}
 
 PAIRS = {
     "scenario_n20": [("keyframe2k", "fifo")],
@@ -32,6 +43,8 @@ PAIRS = {
     "dgram_n20": [("stream_kf", "stream_fifo"), ("hybrid_kf", "stream_fifo"), ("dgram", "stream_kf")],
     "objprio_n10": [("prio", "fifo"), ("ttl2k", "fifo"), ("keyframe2k", "fifo"), ("keyframe2k", "prio")],
     "newbase_n20": [("kf_cubic", "kf_bbr"), ("kf_newreno", "kf_bbr")],
+    "multiflow_n10": [("keyframe", "fifo")],
+    "correl_n20": [("keyframe2k", "fifo")],
 }
 
 
@@ -203,6 +216,13 @@ def load_results():
                         rec[k] = float(r[k])
                     except (KeyError, TypeError, ValueError):
                         rec[k] = float("nan")
+    mp = os.path.join(RES, "psnr_summary_multiflow_n10.csv")
+    if os.path.exists(mp):
+        with open(mp, newline="") as f:
+            for r in csv.DictReader(f):
+                rec = {"eff_fps": float(r["eff_fps"]), "freeze": float(r["freeze"]),
+                       "psnr_t": float(r["psnr_t"]), "ssim_t": float(r["ssim_t"])}
+                psnr[(r["tag"], r["group"])] = rec
     return lat, psnr
 
 
@@ -278,6 +298,25 @@ def main():
                         "mean_a": round(pa, 2), "mean_b": round(pb, 2),
                         "diff": round(pa - pb, 2), "mwu_u": "", "p_mwu": "", "p_welch": "",
                     })
+    for tag, specs in CROSS_PAIRS.items():
+        for prof_a, mode_a, prof_b, mode_b in specs:
+            for metric in ("p50", "p95", "objects"):
+                va = lat.get((tag, prof_a, mode_a), {}).get(metric, [])
+                vb = lat.get((tag, prof_b, mode_b), {}).get(metric, [])
+                if len(va) < 2 or len(vb) < 2:
+                    continue
+                u, pm = mwu_p(va, vb)
+                pw = welch_p(va, vb)
+                tests.append({
+                    "tag": tag, "profile": prof_a + "vs" + prof_b, "metric": metric,
+                    "mode_a": mode_a, "mode_b": mode_b, "n_a": len(va), "n_b": len(vb),
+                    "mean_a": round(statistics.mean(va), 2),
+                    "mean_b": round(statistics.mean(vb), 2),
+                    "diff": round(statistics.mean(va) - statistics.mean(vb), 2),
+                    "mwu_u": round(u, 1), "p_mwu": "%.3g" % pm,
+                    "p_welch": "%.3g" % pw,
+                })
+
     with open(os.path.join(RES, "stats_tests.csv"), "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["tag", "profile", "metric", "mode_a", "mode_b",
                                           "n_a", "n_b", "mean_a", "mean_b", "diff",

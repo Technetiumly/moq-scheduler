@@ -316,6 +316,12 @@ better to the paper's frame-to-Subgroup description than moq-dev's Broadcast/Tra
 - Runner additions: `server_matrix.py` accepts `bursty`/`fluct` profiles and records `reassembled`/`dropped`; `server_relay_matrix.py --wire-ttl` runs the relay without `LAPS_RELAY_TTL_POLICY` mapping.
 - Results: `results/summary_{dgram_n20,objprio_n10,relay_wirettl_n20,relay_legacy_n20,scenario_n20,newbase_n20}.csv`, `results/psnr_summary_dgram_n20_usable.csv`, `results/stats_{groups,tests}.csv`, `results/pareto_frontier.csv`, `results/queue_bounds.csv`.
 
+## 2026-12-25 Multi-flow Competition and Correlated Loss
+
+- `cpp/server_multiflow_matrix.py` runs two MoQ flows behind one shared rootless-netns veth shaped by `tc netem`; launch inside `unshare -Urmn`, e.g. `python3 server_multiflow_matrix.py --profiles bw25,bw15,loss10 --modes fifo,keyframe --reps 10 --dur 12 --lanes 6 --tag multiflow_n10`. It writes per-flow latency/objects and `results/multiflow_fairness.csv` (Jain index) plus PSNR summaries.
+- `moq-shaper` now supports Gilbert-Elliott correlated loss via `--loss-burst B` (mean bad-state run length; stationary bad-state probability equals the mean loss rate). The source patch is `cpp/patches/moq-shaper-ge-loss.patch`; the rebuilt binary is installed at `~/moq_bundle/bin/moq-shaper`.
+- Runner profiles: `loss10` (iid 10%), `ge4`, `ge8` (correlated 10% with B=4/8). Results: `results/summary_correl_n20.csv`, `results/summary_multiflow_n10.csv`, `results/multiflow_fairness.csv`, `results/psnr_summary_multiflow_n10.csv`, plus `stats_groups.csv`/`stats_tests.csv`.
+
 ## Differentiation From Existing Work
 
 `moq-dev/moq` already has track-level priority, fair link allocation, max-delay/live-edge

@@ -37,6 +37,16 @@ class TestPriorityAndWireTtl(unittest.TestCase):
         ]:
             self.assertIn(token, patch)
 
+    def test_shaper_ge_loss_patch(self):
+        patch = (PATCHES / "moq-shaper-ge-loss.patch").read_text(encoding="utf-8")
+        for token in ["loss_burst", "ge_bad", "p_bad_good", "Gilbert"]:
+            self.assertIn(token, patch)
+
+    def test_multiflow_runner_uses_shared_netem(self):
+        src = (CPP / "server_multiflow_matrix.py").read_text(encoding="utf-8")
+        for token in ["PROFILES", "netem", "kf_publisher", "kf_subscriber", "unshare", "bw25"]:
+            self.assertIn(token, src)
+
 
 if __name__ == "__main__":
     unittest.main()

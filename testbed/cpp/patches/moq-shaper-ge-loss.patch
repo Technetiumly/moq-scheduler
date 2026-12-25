@@ -1,0 +1,115 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -198,6 +198,9 @@
+ pub struct Options {
+ 	/// How the profile's `jitter` is drawn.
+ 	pub jitter_model: Jitter,
++	/// Mean burst length in datagrams for correlated (Gilbert-Elliott) loss.
++	/// Zero or one keeps independent per-datagram loss.
++	pub loss_burst: f64,
+ 	/// Hold datagrams and release them together, if at all.
+ 	pub batch: Option<Batch>,
+ 	/// Changes to the profile part-way through the run, earliest first.
+@@ -208,6 +211,11 @@
+ 	/// Check the options, and `profile` as they draw it, after every step too.
+ 	fn validate(&self, profile: &Profile) -> anyhow::Result<()> {
+ 		profile.validate(self.jitter_model)?;
++		anyhow::ensure!(self.loss_burst >= 0.0, "loss_burst {} is negative", self.loss_burst);
++		anyhow::ensure!(
++			self.loss_burst <= 1.0 || profile.loss < 1.0,
++			"loss_burst needs loss < 1.0"
++		);
+ 		if let Some(batch) = &self.batch {
+ 			// The datagram that fills a batch leaves at once, so one of one holds nothing.
+ 			anyhow::ensure!(batch.count > 1, "a batch of {} never holds anything", batch.count);
+@@ -1075,6 +1083,8 @@
+ 	ingress: ingress::Control,
+ 	profile: Profile,
+ 	jitter: Jitter,
++	loss_burst: f64,
++	ge_bad: bool,
+ 	rng: Xoshiro256PlusPlus,
+ 	/// When the token bucket would be full again, as in GCRA.
+ 	full_at: Instant,
+@@ -1109,6 +1119,8 @@
+ 			stream,
+ 			profile: profile.clone(),
+ 			jitter: options.jitter_model,
++			loss_burst: options.loss_burst,
++			ge_bad: false,
+ 			rng: Xoshiro256PlusPlus::seed_from_u64(seed ^ stream.wrapping_mul(0x9E37_79B9_7F4A_7C15)),
+ 			// Full since the run started, never since the link was built, which
+ 			// is after its first datagram arrived: that would make the datagram
+@@ -1238,7 +1250,24 @@
+ 
+ 		// Every draw happens for every datagram, whatever the profile, so one
+ 		// knob's outcome never shifts the stream another knob draws from.
+-		let lose = self.rng.random::<f64>() < self.profile.loss;
++		let loss_roll = self.rng.random::<f64>();
++		let lose = if self.loss_burst > 1.0 && self.profile.loss > 0.0 && self.profile.loss < 1.0 {
++			// Two-state Gilbert-Elliott chain: in the bad state every datagram is
++			// lost; the bad state lasts `loss_burst` datagrams on average and its
++			// stationary probability equals profile.loss.
++			let p_bad_good = 1.0 / self.loss_burst;
++			let p_good_bad = self.profile.loss * p_bad_good / (1.0 - self.profile.loss);
++			if self.ge_bad {
++				if loss_roll < p_bad_good {
++					self.ge_bad = false;
++				}
++			} else if loss_roll < p_good_bad {
++				self.ge_bad = true;
++			}
++			self.ge_bad
++		} else {
++			loss_roll < self.profile.loss
++		};
+ 		let skip = self.rng.random::<f64>() < self.profile.reorder;
+ 		let spread = match self.jitter {
+ 			Jitter::Uniform => self.rng.random::<f64>() * 2.0 - 1.0,
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -27,7 +27,7 @@
+ 	#[arg(
+ 		long,
+ 		conflicts_with_all = [
+-			"delay", "jitter", "jitter_model", "loss", "reorder", "rate", "burst", "queue", "batch", "batch_window",
++			"delay", "jitter", "jitter_model", "loss", "loss_burst", "reorder", "rate", "burst", "queue", "batch", "batch_window",
+ 			"shared",
+ 		],
+ 	)]
+@@ -44,6 +44,9 @@
+ 	/// The probability that a datagram is dropped.
+ 	#[arg(long, default_value_t = 0.0)]
+ 	loss: f64,
++	/// Mean burst length in datagrams for correlated loss; 0 or 1 keeps independent loss.
++	#[arg(long, default_value_t = 0.0)]
++	loss_burst: f64,
+ 	/// The probability that a datagram skips the delay, overtaking those in flight.
+ 	#[arg(long, default_value_t = 0.0)]
+ 	reorder: f64,
+@@ -176,6 +179,7 @@
+ 			JitterModel::Uniform => moq_shaper::Jitter::Uniform,
+ 			JitterModel::Gaussian => moq_shaper::Jitter::Gaussian,
+ 		},
++		loss_burst: args.loss_burst,
+ 		batch: args
+ 			.batch
+ 			.zip(args.batch_window)
+--- a/src/preset.rs
++++ b/src/preset.rs
+@@ -106,6 +106,7 @@
+ 	jitter: Duration,
+ 	jitter_model: Option<Jitter>,
+ 	loss: f64,
++	loss_burst: f64,
+ 	reorder: f64,
+ 	rate: Option<Rate>,
+ 	batch: Option<Batch>,
+@@ -136,6 +137,7 @@
+ 		};
+ 		let options = Options {
+ 			jitter_model: self.jitter_model.unwrap_or_default(),
++			loss_burst: self.loss_burst,
+ 			batch: self.batch,
+ 			steps: self.steps,
+ 		};
