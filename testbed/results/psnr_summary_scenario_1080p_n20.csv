@@ -1,0 +1,5 @@
+tag,group,n,eff_fps,eff_fps_sd,freeze,freeze_sd,psnr_t,psnr_t_sd,ssim_t,ssim_t_sd,psnr_freeze
+scenario_1080p_n20,bursty_fifo,20,23.42,0.48,0.2194,0.0159,81.61,1.22,0.9040,0.0024,19.75
+scenario_1080p_n20,bursty_keyframe1k,20,21.62,0.38,0.3290,0.0032,72.88,0.25,0.8539,0.0012,19.61
+scenario_1080p_n20,fluct_fifo,20,23.12,0.08,0.2294,0.0025,80.55,0.21,0.8877,0.0034,18.58
+scenario_1080p_n20,fluct_keyframe1k,20,21.49,1.07,0.3004,0.0209,74.53,1.63,0.8366,0.0019,17.53

@@ -23,8 +23,11 @@ TAGS = [
     "relay_wirettl_n20",
     "relay_legacy_n20",
     "scenario_n20",
+    "scenario_n30",
+    "scenario_1080p_n20",
     "newbase_n20",
     "multiflow_n10",
+    "multiflow_n20",
     "correl_n20",
 ]
 
@@ -39,11 +42,14 @@ CROSS_PAIRS = {
 
 PAIRS = {
     "scenario_n20": [("keyframe2k", "fifo")],
+    "scenario_n30": [("keyframe2k", "fifo")],
+    "scenario_1080p_n20": [("keyframe1k", "fifo")],
     "relay_wirettl_n20": [("keyframe", "fifo")],
     "dgram_n20": [("stream_kf", "stream_fifo"), ("hybrid_kf", "stream_fifo"), ("dgram", "stream_kf")],
     "objprio_n10": [("prio", "fifo"), ("ttl2k", "fifo"), ("keyframe2k", "fifo"), ("keyframe2k", "prio")],
     "newbase_n20": [("kf_cubic", "kf_bbr"), ("kf_newreno", "kf_bbr")],
     "multiflow_n10": [("keyframe", "fifo")],
+    "multiflow_n20": [("keyframe", "fifo")],
     "correl_n20": [("keyframe2k", "fifo")],
 }
 

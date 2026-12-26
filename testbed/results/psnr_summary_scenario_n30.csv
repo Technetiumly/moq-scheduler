@@ -1,0 +1,5 @@
+tag,group,n,eff_fps,eff_fps_sd,freeze,freeze_sd,psnr_t,psnr_t_sd,ssim_t,ssim_t_sd,psnr_freeze
+scenario_n30,bursty_fifo,30,21.20,0.26,0.2932,0.0086,75.71,0.86,0.8773,0.0142,19.57
+scenario_n30,bursty_keyframe2k,30,19.56,0.37,0.3481,0.0123,71.45,0.98,0.8542,0.0074,19.87
+scenario_n30,fluct_fifo,30,21.22,0.44,0.2925,0.0148,75.41,1.21,0.8544,0.0087,18.37
+scenario_n30,fluct_keyframe2k,30,19.84,0.46,0.3387,0.0154,71.65,1.14,0.8233,0.0054,18.24
