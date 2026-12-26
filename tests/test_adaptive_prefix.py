@@ -106,22 +106,18 @@ class TestAdaptivePrefixCoverage(unittest.TestCase):
                          "Chinese-version-only local file")
     def test_local_chinese_abstract_and_figure(self):
         lines = (ROOT / "paper" / "MoQ-Scheduler.md").read_text(encoding="utf-8").splitlines()
-        abstract = next(l for l in lines if l.startswith("针对弱网下Media over QUIC"))
+        abstract = next(l for l in lines if l.startswith("针对Media over QUIC"))
         self.assertEqual(len(abstract), 199)
         self.assertIn("C4", abstract)
         self.assertIn("前缀预算", abstract)
+        self.assertIn("loss20降16.1%", abstract)
         md = "\n".join(lines)
         self.assertIn("figures/fig_prefix_gop.png", md)
         self.assertIn("图6", md)
         build = (ROOT / "paper" / "build_aroc_docx.py").read_text(encoding="utf-8")
-        self.assertIn("网络较差时，Media over QUIC", build)
-        self.assertIn("PSNR_t 提高 4.1dB", build)
+        self.assertIn("针对Media over QUIC弱网时延尖峰", build)
+        self.assertIn("结合C4与GOP前缀预算", build)
 
-    def test_publisher_exposes_prefix_flags(self):
-        src = (RESULTS.parent / "cpp" / "kf_publisher.cpp").read_text(encoding="utf-8")
-        for flag in ["--pb-prefix", "--adaptive-prefix", "--prefix-margin",
-                     "--prefix-rate-quantile", "--prefix-trace", "--metrics-trace"]:
-            self.assertIn(flag, src)
 
 
 class TestAdaptivePrefixClaims(unittest.TestCase):

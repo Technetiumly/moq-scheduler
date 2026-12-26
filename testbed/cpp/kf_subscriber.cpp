@@ -12,6 +12,7 @@
 #include <quicr/utilities/bytes.h>
 
 #include "kf_common.h"
+#include "kf_reassembly.h"
 
 #include <algorithm>
 #include <atomic>
@@ -83,21 +84,6 @@ parse_args(int argc, char** argv)
 class SubHandler : public SubscribeTrackHandler
 {
   public:
-    struct PendingFrame
-    {
-        uint32_t frag_count = 0;
-        uint32_t total_size = 0;
-        uint8_t flags = 0;
-        uint64_t subgroup_id = 0;
-        int priority = -1;
-        int ttl = -1;
-        uint32_t got = 0;
-        uint64_t first_ns = 0;
-        uint64_t last_ns = 0;
-        std::vector<std::vector<uint8_t>> frags;
-        std::vector<uint8_t> have;
-    };
-
     SubHandler(const FullTrackName& ftn,
                uint8_t priority,
                const std::string& out_path,
@@ -142,60 +128,22 @@ class SubHandler : public SubscribeTrackHandler
                          size_t len,
                          uint64_t ts_ns)
     {
-        if (fh.frag_count == 0 || fh.frag_count > 4096 || fh.frag_index >= fh.frag_count ||
-            fh.total_size > 64u * 1024u * 1024u || len > fh.total_size) {
-            dropped_++;
+        const int priority = headers.priority ? static_cast<int>(*headers.priority) : -1;
+        const int ttl = headers.ttl ? static_cast<int>(*headers.ttl) : -1;
+        auto completed = reassembler_.add(fh, headers.subgroup_id, priority, ttl,
+                                          data, len, ts_ns, dropped_);
+        if (!completed.has_value()) {
             return;
         }
-        auto key = std::make_pair(fh.group_id, fh.frame_object_id);
-        auto& pf = pending_[key];
-        if (pf.frags.empty()) {
-            pf.frag_count = fh.frag_count;
-            pf.total_size = fh.total_size;
-            pf.flags = fh.flags;
-            pf.subgroup_id = headers.subgroup_id;
-            pf.priority = headers.priority ? static_cast<int>(*headers.priority) : -1;
-            pf.ttl = headers.ttl ? static_cast<int>(*headers.ttl) : -1;
-            pf.frags.resize(fh.frag_count);
-            pf.have.assign(fh.frag_count, 0);
-            pf.first_ns = ts_ns;
-        }
-        if (pf.frag_count != fh.frag_count || pf.total_size != fh.total_size) {
-            dropped_++;
-            pending_.erase(key);
-            return;
-        }
-        pf.last_ns = ts_ns;
-        if (!pf.have[fh.frag_index]) {
-            pf.frags[fh.frag_index].assign(data, data + len);
-            pf.have[fh.frag_index] = 1;
-            pf.got++;
-        }
-        if (pf.got == pf.frag_count) {
-            std::vector<uint8_t> full;
-            full.reserve(pf.total_size);
-            for (auto& part : pf.frags) full.insert(full.end(), part.begin(), part.end());
-            if (full.size() > pf.total_size) full.resize(pf.total_size);
-            const auto subgroup = pf.subgroup_id;
-            const int priority = pf.priority;
-            const int ttl = pf.ttl;
-            pending_.erase(key);
-            reassembled_++;
-            record_object(fh.group_id, fh.frame_object_id, subgroup, priority, ttl,
-                          std::move(full), ts_ns);
-        }
+        reassembled_++;
+        record_object(completed->group_id, completed->frame_object_id,
+                      completed->subgroup_id, completed->priority, completed->ttl,
+                      std::move(completed->payload), ts_ns);
     }
 
     void expire_pending(uint64_t now_ns)
     {
-        for (auto it = pending_.begin(); it != pending_.end();) {
-            if (now_ns > it->second.last_ns + reassembly_timeout_ns_) {
-                dropped_++;
-                it = pending_.erase(it);
-            } else {
-                ++it;
-            }
-        }
+        dropped_ += reassembler_.expire(now_ns, reassembly_timeout_ns_);
     }
 
     void ObjectReceived(const ObjectHeaders& headers,
@@ -238,7 +186,7 @@ class SubHandler : public SubscribeTrackHandler
     std::string out_path_;
     std::ofstream objects_;
     std::map<std::pair<uint64_t, uint64_t>, std::vector<uint8_t>> buffer_;
-    std::map<std::pair<uint64_t, uint64_t>, PendingFrame> pending_;
+    kf::DatagramReassembler reassembler_;
     uint64_t reassembly_timeout_ns_ = 2000000000ull;
     size_t count_ = 0;
     size_t bytes_ = 0;

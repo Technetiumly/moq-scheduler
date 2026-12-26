@@ -30,6 +30,7 @@
 #include <quicr/utilities/bytes.h>
 
 #include "kf_common.h"
+#include "kf_scheduling.h"
 
 #include <algorithm>
 #include <atomic>
@@ -454,40 +455,22 @@ main(int argc, char** argv)
                             samples.assign(st->rate_samples.begin(), st->rate_samples.end());
                         }
                         if (!samples.empty()) {
-                            std::sort(samples.begin(), samples.end());
-                            const size_t qidx = static_cast<size_t>(std::floor(
-                                std::clamp(opt.rate_quantile, 0.0, 1.0) *
-                                static_cast<double>(samples.size() - 1) + 0.5));
-                            rate_mbps = samples[qidx];
+                            rate_mbps = kf::select_rate_quantile(samples, opt.rate_quantile);
                         }
                     }
                     const size_t base = idx % frames.size();
-                    const double i_bytes = static_cast<double>(fr.data.size() + 40);
-                    size_t gop_frames = 1;
+                    std::vector<size_t> gop_bytes;
+                    gop_bytes.reserve(64);
+                    gop_bytes.push_back(fr.data.size() + 40);
                     for (size_t k = 1; k < frames.size(); ++k) {
                         if (frames[(base + k) % frames.size()].keyframe) break;
-                        ++gop_frames;
+                        gop_bytes.push_back(frames[(base + k) % frames.size()].data.size() + 40);
                     }
-                    double budget_bytes = 0.0;
-                    int chosen = opt.pb_prefix;  // initial/fallback prefix
-                    if (rate_mbps > 0.0) {
-                        const double gop_s = static_cast<double>(gop_frames) /
-                                             static_cast<double>(opt.fps);
-                        budget_bytes = opt.prefix_margin * (rate_mbps * 1e6 / 8.0) * gop_s;
-                        int p = 0;
-                        double used = i_bytes;
-                        for (size_t k = 1; k < gop_frames; ++k) {
-                            const double sz = static_cast<double>(
-                                frames[(base + k) % frames.size()].data.size() + 40);
-                            if (used + sz <= budget_bytes) {
-                                used += sz;
-                                ++p;
-                            } else {
-                                break;  // contiguous decodable prefix only
-                            }
-                        }
-                        chosen = p;
-                    }
+                    const size_t gop_frames = gop_bytes.size();
+                    const auto decision = kf::choose_adaptive_prefix(
+                      gop_bytes, rate_mbps, opt.prefix_margin, opt.fps, opt.pb_prefix);
+                    const double budget_bytes = decision.budget_bytes;
+                    const int chosen = decision.prefix;
                     gate_prefix = chosen;
                     if (prefix_trace.is_open()) {
                         const uint64_t gid = group_id + (have_group ? 1 : 0);

@@ -322,6 +322,17 @@ better to the paper's frame-to-Subgroup description than moq-dev's Broadcast/Tra
 - `moq-shaper` now supports Gilbert-Elliott correlated loss via `--loss-burst B` (mean bad-state run length; stationary bad-state probability equals the mean loss rate). The source patch is `cpp/patches/moq-shaper-ge-loss.patch`; the rebuilt binary is installed at `~/moq_bundle/bin/moq-shaper`.
 - Runner profiles: `loss10` (iid 10%), `ge4`, `ge8` (correlated 10% with B=4/8). Results: `results/summary_correl_n20.csv`, `results/summary_multiflow_n10.csv`, `results/multiflow_fairness.csv`, `results/psnr_summary_multiflow_n10.csv`, plus `stats_groups.csv`/`stats_tests.csv`.
 
+## Native C++ Tests
+
+`testbed/cpp/tests/` contains C++ unit/integration tests registered with CTest (`test_kf_common`, `test_kf_scheduling`, `test_kf_reassembly`, `test_wire_ttl`, `test_wire_ttl_serialization`, `laps_wire_ttl_integration`, `priority_integration`). On a configured build directory run:
+
+```bash
+KF_BUILD_DIR=~/moq_bundle/kf-moq/build ./testbed/cpp/run_cpp_tests.sh
+# or: ctest --test-dir ~/moq_bundle/kf-moq/build --output-on-failure
+```
+
+The pure-header tests also compile standalone with `g++ -std=c++20 -I testbed/cpp testbed/cpp/tests/<test>.cpp`.
+
 ## Differentiation From Existing Work
 
 `moq-dev/moq` already has track-level priority, fair link allocation, max-delay/live-edge

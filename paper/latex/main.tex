@@ -46,7 +46,7 @@ Quicr/libquicr~\cite{libquicr} is a C++20 MoQ implementation supporting \texttt{
 The publisher reads Annex-B H.264, classifies I frames versus P/B frames, and publishes objects at 30 fps. The subscriber subscribes and writes received frames in decode order (\texttt{group\_id}, \texttt{object\_id}). To measure end-to-end latency, the publisher inserts an SEI containing a send timestamp into each object payload (without affecting decoding); the subscriber parses it and computes $\text{latency} = t^{\text{recv}} - t^{\text{send}}$. Network impairments are injected by a user-space UDP shaper on the subscriber side.
 
 \subsection{Scheduling Policies}
-Let $\mathcal{I}$ and $\mathcal{P}$ denote keyframe and P/B objects. Table~\ref{tab:policy} lists the configured fields.
+Let I and P denote keyframe and P/B objects. Table~\ref{tab:policy} lists the configured fields.
 
 \begin{table}[t]
 \centering
