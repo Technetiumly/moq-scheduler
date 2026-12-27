@@ -46,10 +46,21 @@ this repository. This directory keeps only summary CSVs for the paper and reprod
 | `summary_aquant90_640_n20.csv` | 640x360 n=20 q=0.9 C4/TTL2k and EWMA margin=1.0 C4/TTL2k adaptive prefix, loss10 / loss20 / bw1 |
 | `prefix_stats_adaptive.csv` | Per-GOP adaptive prefix decision summary (mean/p10/p90 prefix, truncated fraction, rate, budget) |
 | `prefix_by_gop.csv` | Per-GOP adaptive prefix mean/p10/p90 and pacing rate across runs (input for `fig_prefix_gop`) |
+| `psnr_summary_dgram_n20_usable.csv` | Freeze-aware PSNR/SSIM summary for the runnable subset of the `dgram_n20` loss10/loss20 batches (raw datagram/hybrid runs yield few decodable frames) |
+| `psnr_summary_multiflow_n10.csv` / `psnr_summary_multiflow_n20.csv` | Freeze-aware PSNR/SSIM summaries for the multi-flow batches |
+| `psnr_summary_scenario_n30.csv` / `psnr_summary_scenario_1080p_n20.csv` | Freeze-aware PSNR/SSIM summaries for the extended fluct/bursty scenario batches |
+
+## Notes on data provenance and coverage
+
+- Raw per-run artifacts (`objects.csv`, `frames.csv`, `psnr.json`, `recv.h264`, `pub_trace.csv`) are kept on the experiment server under `~/kf-exp/` (the `dir` column of each summary row records the run directory); they are not committed to this repository. Independent re-verification therefore requires access to that archive or a rerun with the scripts in `testbed/`.
+- The archived batches (2026-12-22 to 2026-12-26) were produced while the runners passed a fixed `--seed 1` to `moq-shaper`. The runners now vary the shaper seed by repetition (`--seed-base`, rep `r` uses `seed_base + r - 1`; multi-subscriber adds `100 * subscriber_index`) and record it in the new optional `seed` column. Re-run an archived batch if strictly independent impairment seeds are required; the stored inferential p-values in `stats_tests.csv` treat repetitions as independent and predate this change.
+- PSNR aggregation (`testbed/analysis/psnr_json_summary.py`) excludes runs with a recorded JSON error or `timeline_len > 1200`; the reduced `n` column reflects this. Use `--excluded-out excluded.csv` to list every excluded run and reason. Batches without a `psnr_summary*` file (for example `summary_dgram_n10.csv`, `summary_prefix_640_n10.csv`, `summary_abudget_sweep_bw1_n20.csv`, and the kernel-netem `summary_moq_netem_*.csv` files) have no committed PSNR aggregate.
 
 ## Columns (`summary_*.csv`)
 
 `profile,mode,rep,objects,bytes,p50_ms,p95_ms,kf_p50_ms,kf_p95_ms,pub_frames,sub_rc,dir`
+
+Newly generated runs also include an optional `seed` column recording the `moq-shaper` seed used for that repetition; archived CSVs predate it.
 
 - `objects`: objects received by the subscriber; `p50_ms` / `p95_ms`: end-to-end latency percentiles over all objects (SEI timestamps)
 - `kf_p50_ms` / `kf_p95_ms`: latency percentiles over `subgroup_id == 0` objects (I frames in keyframe modes)
@@ -61,7 +72,7 @@ this repository. This directory keeps only summary CSVs for the paper and reprod
 - Parallel direct mode: `testbed/cpp/server_matrix.py`
 - LAPS relay: `testbed/cpp/run_relay_test.sh`, `compare_relay.sh`; parallel server runner: `testbed/cpp/server_relay_matrix.py`
 - Multi-subscriber: `testbed/cpp/server_multisub_matrix.py`
-- PSNR/SSIM: `testbed/analysis/psnr_align.py` / `psnr_dirs.py` (for 1080p set `PSNR_WIDTH=1920 PSNR_HEIGHT=1080` and the sequence `PSNR_SRC_RAW`; SSIM is evaluated on a ~360p strided scale)
+- PSNR/SSIM: `testbed/analysis/psnr_align.py` / `psnr_dirs.py` (for 1080p set `PSNR_WIDTH=1920 PSNR_HEIGHT=1080` and the sequence `PSNR_SRC_RAW`; SSIM is evaluated on a ~360p strided scale). Per-tag aggregates: `python3 testbed/analysis/psnr_json_summary.py <root> <tag> [--excluded-out excluded.csv]` (excluded runs are logged to stderr and the optional CSV)
 - Per-GOP prefix summary: `testbed/analysis/prefix_gop_summary.py` (writes `prefix_by_gop.csv` from `--prefix-trace` files; figure 6 in `make_figures.py`)
 - Test media: `testbed/scripts/make_test_media.py` (NTIA/ITS Y4M -> 640x360 and 1080p H.264 plus decoded `.gray` references)
 - Kernel netem and HLS/WebRTC baselines: `testbed/e2e/run_e2e_matrix.py`, `run_moq_netem.py`, `sei_pub.py`, `hls_client.py`, `webrtc_client.py`, `analyze_e2e.py`, `analyze_moq_netem.py`; see `testbed/e2e/README.md`

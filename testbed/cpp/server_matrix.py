@@ -138,6 +138,7 @@ def run_one(cfg, lane, variant, rep):
     h264 = cfg["media"]
     shaper_args = PROFILES[profile]
     mode_args = extra.split() if extra else []
+    seed = int(cfg.get("seed_base", 1)) + int(rep) - 1
 
     pub_log = open(os.path.join(run_dir, "pub.log"), "w")
     sub_log = open(os.path.join(run_dir, "sub.log"), "w")
@@ -164,7 +165,7 @@ def run_one(cfg, lane, variant, rep):
                 [os.path.join(bin_dir, "moq-shaper"),
                  "--listen", "127.0.0.1:{}".format(shaper_port),
                  "--target", "127.0.0.1:{}".format(pub_port)] +
-                shaper_args.split() + ["--seed", "1"],
+                shaper_args.split() + ["--seed", str(seed)],
                 cwd=run_dir, stdout=sh_log, stderr=subprocess.STDOUT)
             if not wait_port(shaper_port):
                 raise RuntimeError("shaper port not bound")
@@ -205,7 +206,7 @@ def run_one(cfg, lane, variant, rep):
         sh_log.close()
 
     res = parse_run(run_dir, sub_rc)
-    res.update({"profile": profile, "mode": label, "rep": rep, "dir": run_dir})
+    res.update({"profile": profile, "mode": label, "rep": rep, "seed": seed, "dir": run_dir})
     return res
 
 
@@ -221,7 +222,7 @@ def worker(cfg, lanes_q, job, out_lock, rows, csv_path):
     with out_lock:
         rows.append(res)
         with open(csv_path, "a", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=["profile", "mode", "rep", "objects", "bytes",
+            w = csv.DictWriter(f, fieldnames=["profile", "mode", "rep", "seed", "objects", "bytes",
                                               "p50_ms", "p95_ms", "kf_p50_ms", "kf_p95_ms",
                                               "pub_frames", "reassembled", "dropped",
                                               "sub_rc", "dir"])
@@ -248,6 +249,8 @@ def main():
     ap.add_argument("--ns", default="test")
     ap.add_argument("--name", default="video")
     ap.add_argument("--base-port", type=int, default=35000)
+    ap.add_argument("--seed-base", type=int, default=1,
+                    help="moq-shaper seed for rep 1; rep r uses seed-base + r - 1")
     ap.add_argument("--retries", type=int, default=1)
     args = ap.parse_args()
 
@@ -278,7 +281,7 @@ def main():
         "tag": args.tag, "outdir": args.outdir, "bin": args.bin, "media": args.media,
         "cert": cert, "key": key, "ns": args.ns, "name": args.name,
         "dur": args.dur, "extra": args.extra, "base_port": args.base_port,
-        "retries": args.retries,
+        "seed_base": args.seed_base, "retries": args.retries,
     }
     # shaper binary must be reachable as bin_dir/moq-shaper inside run_one
     shaper_dir = os.path.join(args.bin)
@@ -288,7 +291,7 @@ def main():
 
     csv_path = os.path.join(args.outdir, "summary_{}.csv".format(args.tag))
     with open(csv_path, "w", newline="") as f:
-        csv.DictWriter(f, fieldnames=["profile", "mode", "rep", "objects", "bytes",
+        csv.DictWriter(f, fieldnames=["profile", "mode", "rep", "seed", "objects", "bytes",
                                       "p50_ms", "p95_ms", "kf_p50_ms", "kf_p95_ms",
                                       "pub_frames", "reassembled", "dropped",
                                       "sub_rc", "dir"]).writeheader()

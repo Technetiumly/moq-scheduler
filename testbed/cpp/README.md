@@ -59,6 +59,13 @@ REPS=8 PROFILE=loss10 DUR=15 bash compare_loss10.sh
 `PROFILE`: `clean / loss10 / loss20 / bw1 / bw2`, injected by `moq-shaper` (loss profiles have
 no rate limit to avoid stalling the handshake).
 
+Impairment seeds: single-run shell scripts accept `SEED` (default 1); `compare_loss10.sh` and
+`compare_relay.sh` derive it from `SEED_BASE + rep - 1`; the parallel runners accept
+`--seed-base` (default 1) and use `seed_base + rep - 1` per repetition (multi-subscriber adds
+`100 * subscriber_index`), so repeated runs do not share one fixed shaper seed. The seed is
+recorded in the optional `seed` column of newly written summary CSVs; archived CSVs were
+produced with the earlier fixed `--seed 1` and do not carry that column.
+
 ## Results
 
 All results below use DUR=15 s unless noted. `PSNR_t` / `SSIM_t` are freeze-aware timeline

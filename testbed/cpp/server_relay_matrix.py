@@ -121,6 +121,7 @@ def run_one(cfg, lane, job):
     dur = cfg["dur"]
     bin_dir = cfg["bin"]
     shaper_args = PROFILES[profile]
+    seed = int(cfg.get("seed_base", 1)) + int(rep) - 1
     mode_args = []
     if mode != "fifo" and cfg["extra"]:
         mode_args = cfg["extra"].split()
@@ -162,7 +163,7 @@ def run_one(cfg, lane, job):
                 [os.path.join(bin_dir, "moq-shaper"),
                  "--listen", "127.0.0.1:{}".format(shaper_port),
                  "--target", "127.0.0.1:{}".format(relay_port)] +
-                shaper_args.split() + ["--seed", "1"],
+                shaper_args.split() + ["--seed", str(seed)],
                 cwd=run_dir, stdout=sh_log, stderr=subprocess.STDOUT)
             if not wait_port(shaper_port):
                 raise RuntimeError("shaper port not bound")
@@ -202,7 +203,7 @@ def run_one(cfg, lane, job):
             f.close()
 
     res = parse_run(run_dir, sub_rc)
-    res.update({"profile": profile, "mode": mode, "rep": rep, "dir": run_dir})
+    res.update({"profile": profile, "mode": mode, "rep": rep, "seed": seed, "dir": run_dir})
     return res
 
 
@@ -217,7 +218,7 @@ def worker(cfg, lanes_q, job, out_lock, rows, csv_path):
     with out_lock:
         rows.append(res)
         with open(csv_path, "a", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=["profile", "mode", "rep", "objects", "bytes",
+            w = csv.DictWriter(f, fieldnames=["profile", "mode", "rep", "seed", "objects", "bytes",
                                               "p50_ms", "p95_ms", "kf_p50_ms", "kf_p95_ms",
                                               "pub_frames", "sub_rc", "dir"])
             w.writerow({k: res.get(k) for k in w.fieldnames})
@@ -244,6 +245,8 @@ def main():
     ap.add_argument("--ns", default="test")
     ap.add_argument("--name", default="video")
     ap.add_argument("--base-port", type=int, default=36000)
+    ap.add_argument("--seed-base", type=int, default=1,
+                    help="moq-shaper seed for rep 1; rep r uses seed-base + r - 1")
     ap.add_argument("--retries", type=int, default=1)
     ap.add_argument("--stock", action="store_true")
     ap.add_argument("--wire-ttl", action="store_true",
@@ -269,11 +272,12 @@ def main():
         "relay": args.relay, "relay_cert": args.relay_cert, "relay_key": args.relay_key,
         "ns": args.ns, "name": args.name, "dur": args.dur, "extra": args.extra,
         "base_port": args.base_port, "base_peer_port": args.base_peer_port,
+        "seed_base": args.seed_base,
         "retries": args.retries, "stock": args.stock, "wire_ttl": args.wire_ttl,
     }
     csv_path = os.path.join(args.outdir, "summary_{}.csv".format(args.tag))
     with open(csv_path, "w", newline="") as f:
-        csv.DictWriter(f, fieldnames=["profile", "mode", "rep", "objects", "bytes",
+        csv.DictWriter(f, fieldnames=["profile", "mode", "rep", "seed", "objects", "bytes",
                                       "p50_ms", "p95_ms", "kf_p50_ms", "kf_p95_ms",
                                       "pub_frames", "sub_rc", "dir"]).writeheader()
 

@@ -57,7 +57,7 @@ sleep 0.3
 if [ -n "$SHAPER" ]; then
   # shellcheck disable=SC2086
   "$BIN/moq-shaper" --listen "127.0.0.1:${SHAPER_PORT}" \
-    --target "127.0.0.1:${ORIGIN_PORT}" $SHAPER --seed 1 \
+    --target "127.0.0.1:${ORIGIN_PORT}" $SHAPER --seed "${SEED:-1}" \
     > "$OUT/shaper.log" 2>&1 &
   CONNECT_PORT=$SHAPER_PORT
 else

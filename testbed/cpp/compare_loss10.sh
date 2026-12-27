@@ -9,13 +9,15 @@ DUR="${DUR:-15}"
 REPS="${REPS:-8}"
 MODES="${MODES:-fifo keyframe}"
 SUMMARY_TAG="${SUMMARY_TAG:-$PROFILE}"
+SEED_BASE="${SEED_BASE:-1}"
 export EXTRA_ARGS="${EXTRA_ARGS:-}"
 OUT="/root/kf-test/compare_${SUMMARY_TAG}.csv"
 echo "mode,rep,objects,bytes,p50_ms,p95_ms,kf_p50_ms,kf_p95_ms,pub_frames" > "$OUT"
 
 for rep in $(seq 1 "$REPS"); do
   for mode in $MODES; do
-    MODE="$mode" PROFILE="$PROFILE" DUR="$DUR" bash run_cpp_test.sh > "/tmp/kf_${mode}_${rep}.log" 2>&1
+    MODE="$mode" PROFILE="$PROFILE" DUR="$DUR" SEED="$((SEED_BASE + rep - 1))" \
+      bash run_cpp_test.sh > "/tmp/kf_${mode}_${rep}.log" 2>&1
     RUN_DIR="/root/kf-test/cmp_${SUMMARY_TAG}/${mode}_r${rep}"
     mkdir -p "$RUN_DIR"
     cp /root/kf-test/recv.h264 /root/kf-test/objects.csv /root/kf-test/pub_trace.csv \

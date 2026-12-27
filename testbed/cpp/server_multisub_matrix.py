@@ -105,6 +105,8 @@ def run_one(cfg, lane, job):
     os.makedirs(base_run, exist_ok=True)
 
     pub_port = cfg["base_port"] + lane * 8
+    seed_base = int(cfg.get("seed_base", 1)) + int(rep) - 1
+    seeds = [seed_base + 100 * si for si in range(len(cfg["sub_profiles"]))]
     mode_args = []
     if mode != "fifo" and cfg["extra"]:
         mode_args = cfg["extra"].split()
@@ -139,7 +141,7 @@ def run_one(cfg, lane, job):
                     [os.path.join(cfg["bin"], "moq-shaper"),
                      "--listen", "127.0.0.1:{}".format(sh_port),
                      "--target", "127.0.0.1:{}".format(pub_port)] +
-                    sh_args.split() + ["--seed", "1"],
+                    sh_args.split() + ["--seed", str(seeds[si])],
                     cwd=base_run, stdout=sh_log, stderr=subprocess.STDOUT)
                 if not wait_port(sh_port):
                     raise RuntimeError("shaper port not bound")
@@ -165,14 +167,15 @@ def run_one(cfg, lane, job):
             subs.append((sp, sdir, sv))
         time.sleep(0.3)
         results = []
-        for sp, sdir, sv in subs:
+        for si, (sp, sdir, sv) in enumerate(subs):
             try:
                 rc = sv.wait(timeout=cfg["dur"] + 30)
             except subprocess.TimeoutExpired:
                 sv.kill()
                 rc = -1
             res = parse_run(sdir, rc)
-            res.update({"profile": sp, "mode": mode, "rep": rep, "dir": sdir})
+            res.update({"profile": sp, "mode": mode, "rep": rep,
+                        "seed": seeds[si], "dir": sdir})
             results.append(res)
     except Exception as e:
         for f in sub_files:
@@ -215,7 +218,7 @@ def worker(cfg, lanes_q, job, out_lock, rows, csv_path):
         for res in results:
             rows.append(res)
             with open(csv_path, "a", newline="") as f:
-                w = csv.DictWriter(f, fieldnames=["profile", "mode", "rep", "objects", "bytes",
+                w = csv.DictWriter(f, fieldnames=["profile", "mode", "rep", "seed", "objects", "bytes",
                                                   "p50_ms", "p95_ms", "kf_p50_ms", "kf_p95_ms",
                                                   "sub_rc", "dir"])
                 w.writerow({k: res.get(k) for k in w.fieldnames})
@@ -241,6 +244,8 @@ def main():
     ap.add_argument("--ns", default="test")
     ap.add_argument("--name", default="video")
     ap.add_argument("--base-port", type=int, default=38000)
+    ap.add_argument("--seed-base", type=int, default=1,
+                    help="moq-shaper seed for rep 1; rep r uses seed-base + r - 1 + 100*subscriber_index")
     ap.add_argument("--retries", type=int, default=1)
     args = ap.parse_args()
 
@@ -264,11 +269,12 @@ def main():
         "tag": args.tag, "outdir": args.outdir, "bin": args.bin, "media": args.media,
         "cert": args.cert, "key": args.key, "ns": args.ns, "name": args.name,
         "dur": args.dur, "extra": args.extra, "base_port": args.base_port,
+        "seed_base": args.seed_base,
         "retries": args.retries, "sub_profiles": sub_profiles,
     }
     csv_path = os.path.join(args.outdir, "summary_{}.csv".format(args.tag))
     with open(csv_path, "w", newline="") as f:
-        csv.DictWriter(f, fieldnames=["profile", "mode", "rep", "objects", "bytes",
+        csv.DictWriter(f, fieldnames=["profile", "mode", "rep", "seed", "objects", "bytes",
                                       "p50_ms", "p95_ms", "kf_p50_ms", "kf_p95_ms",
                                       "sub_rc", "dir"]).writeheader()
 

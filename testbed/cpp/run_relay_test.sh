@@ -13,6 +13,7 @@ SHAPER_PORT=33436
 MODE="${MODE:-fifo}"
 PROFILE="${PROFILE:-clean}"
 DUR="${DUR:-10}"
+SEED="${SEED:-1}"
 TRACK_NS="${TRACK_NS:-test}"
 TRACK_NAME="${TRACK_NAME:-video}"
 MODE_ARGS=""
@@ -62,7 +63,7 @@ SH=""
 if [ -n "$SHAPER_ARGS" ]; then
   # shellcheck disable=SC2086
   "$SHAPER" --listen "127.0.0.1:${SHAPER_PORT}" --target "127.0.0.1:${RELAY_PORT}" \
-    $SHAPER_ARGS --seed 1 > shaper.log 2>&1 &
+    $SHAPER_ARGS --seed "$SEED" > shaper.log 2>&1 &
   SH=$!
   for _ in $(seq 1 50); do
     ss -lun 2>/dev/null | grep -q ":${SHAPER_PORT} " && break
