@@ -16,8 +16,10 @@ for p in glob.glob(os.path.join(root, "*", "psnr.json")):
         continue
     strat, prof, rep = m.groups()
     try:
-        d = json.load(open(p))
-    except Exception:
+        with open(p) as f:
+            d = json.load(f)
+    except (json.JSONDecodeError, OSError) as exc:
+        print(f"skipping {p}: {exc}", file=sys.stderr)
         continue
     groups.setdefault((prof, strat), []).append(d)
 

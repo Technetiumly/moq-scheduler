@@ -129,50 +129,53 @@ inline std::optional<uint64_t> parse_sei_ts(const std::vector<uint8_t>& data)
 {
     const size_t n = data.size();
     for (size_t i = 0; i + 4 < n;) {
-        if (data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1) {
-            size_t nal = i + 3;
-            uint8_t typ = data[nal] & 0x1F;
-            if (typ == 6) {
-                size_t end = n;
-                for (size_t j = nal + 1; j + 3 <= n; ++j) {
-                    if (data[j] == 0 && data[j + 1] == 0 && data[j + 2] == 1) {
-                        end = j;
-                        break;
-                    }
-                }
-                std::vector<uint8_t> rbsp;
-                rbsp.reserve(end - nal);
-                int zeros = 0;
-                for (size_t j = nal + 1; j < end; ++j) {
-                    uint8_t b = data[j];
-                    if (zeros >= 2 && b == 3) {
-                        zeros = 0;
-                        continue;
-                    }
-                    rbsp.push_back(b);
-                    zeros = (b == 0) ? zeros + 1 : 0;
-                }
-                if (rbsp.size() >= 2 + 24 && rbsp[0] == 5 && rbsp[1] >= 24) {
-                    bool uuid_ok = true;
-                    for (int k = 0; k < 16; ++k) {
-                        if (rbsp[2 + k] != kUuid[k]) {
-                            uuid_ok = false;
-                            break;
-                        }
-                    }
-                    if (uuid_ok) {
-                        uint64_t ts = 0;
-                        for (int k = 0; k < 8; ++k) {
-                            ts = (ts << 8) | rbsp[18 + k];
-                        }
-                        return ts;
-                    }
-                }
-            }
-            i = nal + 1;
-        } else {
+        if (!(data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1)) {
             ++i;
+            continue;
         }
+        size_t nal = i + 3;
+        uint8_t typ = data[nal] & 0x1F;
+        i = nal + 1;
+        if (typ != 6) {
+            continue;
+        }
+        size_t end = n;
+        for (size_t j = nal + 1; j + 3 <= n; ++j) {
+            if (data[j] == 0 && data[j + 1] == 0 && data[j + 2] == 1) {
+                end = j;
+                break;
+            }
+        }
+        std::vector<uint8_t> rbsp;
+        rbsp.reserve(end - nal);
+        int zeros = 0;
+        for (size_t j = nal + 1; j < end; ++j) {
+            uint8_t b = data[j];
+            if (zeros >= 2 && b == 3) {
+                zeros = 0;
+                continue;
+            }
+            rbsp.push_back(b);
+            zeros = (b == 0) ? zeros + 1 : 0;
+        }
+        if (rbsp.size() < 2 + 24 || rbsp[0] != 5 || rbsp[1] < 24) {
+            continue;
+        }
+        bool uuid_ok = true;
+        for (int k = 0; k < 16; ++k) {
+            if (rbsp[2 + k] != kUuid[k]) {
+                uuid_ok = false;
+                break;
+            }
+        }
+        if (!uuid_ok) {
+            continue;
+        }
+        uint64_t ts = 0;
+        for (int k = 0; k < 8; ++k) {
+            ts = (ts << 8) | rbsp[18 + k];
+        }
+        return ts;
     }
     return std::nullopt;
 }

@@ -54,7 +54,7 @@ inline double select_rate_quantile(std::vector<double> samples, double q)
     std::sort(samples.begin(), samples.end());
     const size_t idx = static_cast<size_t>(std::floor(
       std::clamp(q, 0.0, 1.0) * static_cast<double>(samples.size() - 1) + 0.5));
-    return samples[std::min(idx, samples.size() - 1)];
+    return samples[idx];
 }
 
 }  // namespace kf

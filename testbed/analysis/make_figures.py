@@ -10,6 +10,7 @@ import csv
 import glob
 import os
 import statistics as st
+import sys
 
 import matplotlib
 matplotlib.use("Agg")
@@ -69,7 +70,8 @@ def fig_latency_cdf(lat_dir):
                     for r in csv.DictReader(f):
                         try:
                             v = float(r["latency_ms"])
-                        except Exception:
+                        except (ValueError, KeyError) as exc:
+                            print(f"skipping row in {p}: {exc}", file=sys.stderr)
                             continue
                         if v >= 0:
                             lats.append(v)

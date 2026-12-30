@@ -445,41 +445,41 @@ main(int argc, char** argv)
             if (opt.duration > 0 && idx >= static_cast<size_t>(opt.duration * opt.fps)) break;
             const auto& fr = frames[idx % frames.size()];
 
-            if (fr.keyframe) {
-                if (opt.adaptive_prefix) {
-                    double rate_mbps = st->pacing_ewma_mbps.load();
-                    if (opt.rate_quantile > 0.0) {
-                        std::vector<double> samples;
-                        {
-                            std::lock_guard lk(st->metrics_mu);
-                            samples.assign(st->rate_samples.begin(), st->rate_samples.end());
-                        }
-                        if (!samples.empty()) {
-                            rate_mbps = kf::select_rate_quantile(samples, opt.rate_quantile);
-                        }
+            if (fr.keyframe && opt.adaptive_prefix) {
+                double rate_mbps = st->pacing_ewma_mbps.load();
+                if (opt.rate_quantile > 0.0) {
+                    std::vector<double> samples;
+                    {
+                        std::lock_guard lk(st->metrics_mu);
+                        samples.assign(st->rate_samples.begin(), st->rate_samples.end());
                     }
-                    const size_t base = idx % frames.size();
-                    std::vector<size_t> gop_bytes;
-                    gop_bytes.reserve(64);
-                    gop_bytes.push_back(fr.data.size() + 40);
-                    for (size_t k = 1; k < frames.size(); ++k) {
-                        if (frames[(base + k) % frames.size()].keyframe) break;
-                        gop_bytes.push_back(frames[(base + k) % frames.size()].data.size() + 40);
-                    }
-                    const size_t gop_frames = gop_bytes.size();
-                    const auto decision = kf::choose_adaptive_prefix(
-                      gop_bytes, rate_mbps, opt.prefix_margin, opt.fps, opt.pb_prefix);
-                    const double budget_bytes = decision.budget_bytes;
-                    const int chosen = decision.prefix;
-                    gate_prefix = chosen;
-                    if (prefix_trace.is_open()) {
-                        const uint64_t gid = group_id + (have_group ? 1 : 0);
-                        prefix_trace << kf::now_us() << ',' << gid << ',' << gate_prefix << ','
-                                     << rate_mbps << ',' << gop_frames << ',' << budget_bytes
-                                     << ',' << opt.prefix_margin << '\n';
-                        prefix_trace.flush();
+                    if (!samples.empty()) {
+                        rate_mbps = kf::select_rate_quantile(samples, opt.rate_quantile);
                     }
                 }
+                const size_t base = idx % frames.size();
+                std::vector<size_t> gop_bytes;
+                gop_bytes.reserve(64);
+                gop_bytes.push_back(fr.data.size() + 40);
+                for (size_t k = 1; k < frames.size(); ++k) {
+                    if (frames[(base + k) % frames.size()].keyframe) break;
+                    gop_bytes.push_back(frames[(base + k) % frames.size()].data.size() + 40);
+                }
+                const size_t gop_frames = gop_bytes.size();
+                const auto decision = kf::choose_adaptive_prefix(
+                  gop_bytes, rate_mbps, opt.prefix_margin, opt.fps, opt.pb_prefix);
+                const double budget_bytes = decision.budget_bytes;
+                const int chosen = decision.prefix;
+                gate_prefix = chosen;
+                if (prefix_trace.is_open()) {
+                    const uint64_t gid = group_id + (have_group ? 1 : 0);
+                    prefix_trace << kf::now_us() << ',' << gid << ',' << gate_prefix << ','
+                                 << rate_mbps << ',' << gop_frames << ',' << budget_bytes
+                                 << ',' << opt.prefix_margin << '\n';
+                    prefix_trace.flush();
+                }
+            }
+            if (fr.keyframe) {
                 if (have_group) {
                     if (!opt.datagram || opt.hybrid) {
                         std::lock_guard lk(st->mu);
@@ -525,83 +525,83 @@ main(int argc, char** argv)
             const bool skip_frame = !fr.keyframe && gate_prefix >= 0 &&
                                     object_id > static_cast<uint64_t>(gate_prefix);
             if (!skip_frame) {
-            uint64_t ts_us = kf::now_us();
-            auto sei = kf::make_sei(ts_us);
-            std::vector<uint8_t> payload;
-            payload.reserve(fr.data.size() + sei.size());
-            payload.insert(payload.end(), fr.data.begin(), fr.data.begin() + static_cast<std::ptrdiff_t>(fr.sei_pos));
-            payload.insert(payload.end(), sei.begin(), sei.end());
-            payload.insert(payload.end(),
-                           fr.data.begin() + static_cast<std::ptrdiff_t>(fr.sei_pos),
-                           fr.data.end());
+                uint64_t ts_us = kf::now_us();
+                auto sei = kf::make_sei(ts_us);
+                std::vector<uint8_t> payload;
+                payload.reserve(fr.data.size() + sei.size());
+                payload.insert(payload.end(), fr.data.begin(), fr.data.begin() + static_cast<std::ptrdiff_t>(fr.sei_pos));
+                payload.insert(payload.end(), sei.begin(), sei.end());
+                payload.insert(payload.end(),
+                               fr.data.begin() + static_cast<std::ptrdiff_t>(fr.sei_pos),
+                               fr.data.end());
 
-            bool published = false;
-            const bool frame_datagram = (opt.datagram || opt.hybrid) && !(opt.hybrid && fr.keyframe);
-            if (frame_datagram) {
-                const size_t max_payload = static_cast<size_t>(std::max(1, opt.max_datagram_payload));
-                const uint32_t frag_count = static_cast<uint32_t>(
-                    (payload.size() + max_payload - 1) / max_payload);
-                kf::datagram::FragmentHeader fh;
-                fh.flags = fr.keyframe ? kf::datagram::kFlagKeyframe : 0;
-                fh.group_id = group_id;
-                fh.frame_object_id = object_id;
-                fh.frag_count = frag_count;
-                fh.total_size = static_cast<uint32_t>(payload.size());
-                for (uint32_t fi = 0; fi < frag_count; ++fi) {
-                    const size_t off = static_cast<size_t>(fi) * max_payload;
-                    const size_t len = std::min(max_payload, payload.size() - off);
-                    fh.frag_index = fi;
-                    auto dgram = kf::datagram::make_fragment(fh, payload.data() + off, len);
+                bool published = false;
+                const bool frame_datagram = (opt.datagram || opt.hybrid) && !(opt.hybrid && fr.keyframe);
+                if (frame_datagram) {
+                    const size_t max_payload = static_cast<size_t>(std::max(1, opt.max_datagram_payload));
+                    const uint32_t frag_count = static_cast<uint32_t>(
+                        (payload.size() + max_payload - 1) / max_payload);
+                    kf::datagram::FragmentHeader fh;
+                    fh.flags = fr.keyframe ? kf::datagram::kFlagKeyframe : 0;
+                    fh.group_id = group_id;
+                    fh.frame_object_id = object_id;
+                    fh.frag_count = frag_count;
+                    fh.total_size = static_cast<uint32_t>(payload.size());
+                    for (uint32_t fi = 0; fi < frag_count; ++fi) {
+                        const size_t off = static_cast<size_t>(fi) * max_payload;
+                        const size_t len = std::min(max_payload, payload.size() - off);
+                        fh.frag_index = fi;
+                        auto dgram = kf::datagram::make_fragment(fh, payload.data() + off, len);
+                        ObjectHeaders h{};
+                        h.group_id = group_id;
+                        h.object_id = object_id * 65536ull + fi;
+                        h.subgroup_id = 0;
+                        h.payload_length = dgram.size();
+                        h.priority = priority;
+                        h.ttl = ttl;
+                        h.status = ObjectStatus::kAvailable;
+                        h.track_mode = TrackMode::kDatagram;
+                        std::lock_guard lk(st->mu);
+                        for (auto& hd : st->handlers) {
+                            if (hd->CanPublish()) {
+                                auto status = hd->PublishObject(
+                                    h, BytesSpan(dgram.data(), dgram.size()));
+                                if (status == PublishTrackHandler::PublishObjectStatus::kOk) published = true;
+                            }
+                        }
+                    }
+                } else {
                     ObjectHeaders h{};
                     h.group_id = group_id;
-                    h.object_id = object_id * 65536ull + fi;
-                    h.subgroup_id = 0;
-                    h.payload_length = dgram.size();
+                    h.object_id = object_id;
+                    h.subgroup_id = subgroup;
+                    h.payload_length = payload.size();
                     h.priority = priority;
                     h.ttl = ttl;
                     h.status = ObjectStatus::kAvailable;
-                    h.track_mode = TrackMode::kDatagram;
+                    h.track_mode = TrackMode::kStream;
+
                     std::lock_guard lk(st->mu);
                     for (auto& hd : st->handlers) {
                         if (hd->CanPublish()) {
-                            auto status = hd->PublishObject(
-                                h, BytesSpan(dgram.data(), dgram.size()));
+                            auto status = hd->PublishObject(h, BytesSpan(payload.data(), payload.size()));
                             if (status == PublishTrackHandler::PublishObjectStatus::kOk) published = true;
                         }
                     }
                 }
-            } else {
-                ObjectHeaders h{};
-                h.group_id = group_id;
-                h.object_id = object_id;
-                h.subgroup_id = subgroup;
-                h.payload_length = payload.size();
-                h.priority = priority;
-                h.ttl = ttl;
-                h.status = ObjectStatus::kAvailable;
-                h.track_mode = TrackMode::kStream;
 
-                std::lock_guard lk(st->mu);
-                for (auto& hd : st->handlers) {
-                    if (hd->CanPublish()) {
-                        auto status = hd->PublishObject(h, BytesSpan(payload.data(), payload.size()));
-                        if (status == PublishTrackHandler::PublishObjectStatus::kOk) published = true;
+                if ((!opt.datagram || opt.hybrid) && split && fr.keyframe) {
+                    std::lock_guard lk(st->mu);
+                    for (auto& hd : st->handlers) {
+                        hd->EndSubgroup(group_id, i_sub, true);
                     }
                 }
-            }
 
-            if ((!opt.datagram || opt.hybrid) && split && fr.keyframe) {
-                std::lock_guard lk(st->mu);
-                for (auto& hd : st->handlers) {
-                    hd->EndSubgroup(group_id, i_sub, true);
+                if (trace.is_open() && published) {
+                    trace << ts_us << ',' << group_id << ',' << object_id << ',' << subgroup << ','
+                          << static_cast<int>(priority) << ',' << ttl << ',' << (fr.keyframe ? 1 : 0) << ','
+                          << payload.size() << '\n';
                 }
-            }
-
-            if (trace.is_open() && published) {
-                trace << ts_us << ',' << group_id << ',' << object_id << ',' << subgroup << ','
-                      << static_cast<int>(priority) << ',' << ttl << ',' << (fr.keyframe ? 1 : 0) << ','
-                      << payload.size() << '\n';
-            }
 
             }
             object_id++;

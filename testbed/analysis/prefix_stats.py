@@ -27,8 +27,10 @@ def main():
             continue
         profile, mode, _ = m.groups()
         try:
-            rows = list(csv.DictReader(open(p)))
-        except Exception:
+            with open(p, newline="") as f:
+                rows = list(csv.DictReader(f))
+        except (OSError, UnicodeDecodeError, csv.Error) as exc:
+            print(f"skipping {p}: {exc}", file=sys.stderr)
             continue
         rows = [r for r in rows if r.get("prefix") not in (None, "")]
         if not rows:
